@@ -1,0 +1,61 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { starterLessonDocument } from "../app/lesson-document";
+import {
+  LESSON_THEME_PRESETS,
+  applyLessonTheme,
+  getLessonThemePreset,
+  getLessonThemePresetId,
+  getLessonThemeStyle,
+} from "../app/lesson-themes";
+
+test("registers corporate green as the starter lesson theme", () => {
+  assert.deepEqual(
+    LESSON_THEME_PRESETS.map((preset) => preset.id).sort(),
+    ["classroom", "contrast", "corporate", "studio"],
+  );
+
+  const corporate = getLessonThemePreset("corporate");
+  assert.equal(corporate.theme.name, "Blockwise corporate green");
+  assert.equal(corporate.theme.accent, "#176B57");
+  assert.equal(getLessonThemePresetId(corporate.theme), "corporate");
+  assert.deepEqual(starterLessonDocument.theme, corporate.theme);
+});
+
+test("theme presets resolve to scoped semantic lesson tokens", () => {
+  for (const preset of LESSON_THEME_PRESETS) {
+    const style = getLessonThemeStyle(preset.theme);
+    assert.equal(getLessonThemePresetId(preset.theme), preset.id);
+    assert.equal(style["--lesson-accent"], preset.theme.accent);
+    assert.equal(style["--lesson-surface"], preset.theme.surface);
+    assert.equal(style["--lesson-text"], preset.tokens.text);
+    assert.equal(style["--lesson-focus-ring"], preset.tokens.focusRing);
+    assert.equal(style["--lesson-body-font"], preset.tokens.bodyFont);
+    assert.equal(style["--lesson-heading-font"], preset.tokens.headingFont);
+    assert.equal(style["--lesson-hero-surface"], preset.tokens.heroSurface);
+    assert.equal(style["--lesson-page-surface"], preset.tokens.pageSurface);
+    assert.equal(style["--lesson-frame-radius"], preset.tokens.frameRadius);
+    assert.equal(style["--lesson-card-radius"], preset.tokens.cardRadius);
+    assert.equal(style["--lesson-control-radius"], preset.tokens.controlRadius);
+    assert.equal(style["--lesson-border"], preset.tokens.border);
+    assert.equal(style["--lesson-border-width"], preset.tokens.borderWidth);
+    assert.equal(style["--lesson-frame-shadow"], preset.tokens.frameShadow);
+    assert.equal(style["--lesson-card-shadow"], preset.tokens.cardShadow);
+    assert.equal(style["--lesson-block-gap"], preset.tokens.blockGap);
+  }
+});
+
+test("applying a theme changes only the lesson theme contract", () => {
+  const original = structuredClone(starterLessonDocument);
+  original.theme = { ...getLessonThemePreset("studio").theme };
+  const themed = applyLessonTheme(original, "corporate");
+
+  assert.notDeepEqual(themed.theme, original.theme);
+  assert.deepEqual(themed.theme, getLessonThemePreset("corporate").theme);
+  assert.deepEqual(themed.blocks, original.blocks);
+  assert.deepEqual(themed.assets, original.assets);
+  assert.deepEqual(themed.widgets, original.widgets);
+  assert.deepEqual(themed.brief, original.brief);
+  assert.equal(themed.id, original.id);
+  assert.equal(themed.schemaVersion, original.schemaVersion);
+});
