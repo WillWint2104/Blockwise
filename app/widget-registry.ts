@@ -33,5 +33,7 @@ export const WIDGET_REGISTRY = {
 export type RegisteredWidgetKey = keyof typeof WIDGET_REGISTRY;
 
 export function getWidgetDefinition(key: string): WidgetDefinition | undefined {
-  return WIDGET_REGISTRY[key as RegisteredWidgetKey];
+  return Object.prototype.hasOwnProperty.call(WIDGET_REGISTRY, key)
+    ? WIDGET_REGISTRY[key as RegisteredWidgetKey]
+    : undefined;
 }

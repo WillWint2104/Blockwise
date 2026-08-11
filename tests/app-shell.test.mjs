@@ -36,6 +36,7 @@ test("server-renders the Blockwise authoring shell", async () => {
   assert.match(html, /AI lesson/);
   assert.match(html, /Ready to test in Preview/);
   assert.match(html, /aria-label="Undo"/);
+  assert.match(html, /class="share-button" aria-haspopup="dialog" aria-expanded="false">Share<\/button>/);
   assert.match(html, /data-lesson-theme="corporate"/);
   assert.match(html, /--lesson-accent:#176[Bb]57/);
   assert.doesNotMatch(html, /Your site is taking shape|Building your site|react-loading-skeleton/i);

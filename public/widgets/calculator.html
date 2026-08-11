@@ -7727,6 +7727,15 @@ function _calcCatalogHandleSelect(id){
   else boot();
 })();
 
+/* Blockwise host protocol: the calculator uses Escape to clear input, so
+ * Shift+Escape provides a reliable keyboard route back to the lesson. */
+window.addEventListener('keydown', function(event){
+  if(event.key !== 'Escape' || !event.shiftKey || window.parent === window) return;
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  window.parent.postMessage({ type: 'blockwise:close-widget' }, '*');
+}, true);
+
   </script>
 </body>
 </html>

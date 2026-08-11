@@ -3,7 +3,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { ChangeEvent } from "react";
 import type { LessonDocument } from "./lesson-document";
-import { createLessonHtmlExport } from "./lesson-html-export";
 import {
   lessonDownloadName,
   parseLessonJson,
@@ -13,15 +12,18 @@ export function LessonFileMenu({
   document,
   recoveryNotice,
   onImport,
+  onRequestPublish,
 }: {
   document: LessonDocument;
   recoveryNotice: string;
   onImport: (document: LessonDocument) => void;
+  onRequestPublish: (returnFocusElement: HTMLElement) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [message, setMessage] = useState("");
   const [errors, setErrors] = useState<string[]>([]);
   const wrapperRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
@@ -30,7 +32,10 @@ export function LessonFileMenu({
       if (!wrapperRef.current?.contains(event.target as Node)) setOpen(false);
     };
     const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key === "Escape") {
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
     };
     window.addEventListener("pointerdown", closeOnOutsideClick);
     window.addEventListener("keydown", closeOnEscape);
@@ -59,13 +64,13 @@ export function LessonFileMenu({
     setMessage("Downloaded a portable Blockwise lesson copy.");
   };
 
-  const downloadHtml = () => {
-    const lessonExport = createLessonHtmlExport(document);
-    downloadFile(lessonExport.html, "text/html;charset=utf-8", lessonExport.filename);
+  const requestPublish = () => {
+    const returnFocusElement = triggerRef.current;
+    if (!returnFocusElement) return;
+    setOpen(false);
     setErrors([]);
-    setMessage(lessonExport.warnings.length
-      ? `Downloaded the web lesson. Before publishing: ${lessonExport.warnings.join(" ")}`
-      : "Downloaded a standalone learner lesson ready for GitHub Pages.");
+    setMessage("");
+    onRequestPublish(returnFocusElement);
   };
 
   const importFile = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -95,18 +100,19 @@ export function LessonFileMenu({
 
   return <div className="lesson-file-menu" ref={wrapperRef}>
     <button
+      ref={triggerRef}
       className="file-menu-trigger"
       onClick={() => setOpen((value) => !value)}
       aria-expanded={open}
-      aria-haspopup="menu"
+      aria-controls="lesson-file-actions"
     >
       File <span className="file-menu-caret" aria-hidden="true" />
     </button>
-    {open && <div className="file-menu-popover" role="menu">
-      <div className="file-menu-heading"><strong>Lesson files</strong><small>Authoring copy or standalone web lesson</small></div>
-            <button role="menuitem" onClick={downloadHtml}><span className="file-menu-icon" aria-hidden="true">W</span><span><strong>Export web lesson</strong><small>Standalone HTML for GitHub Pages</small></span></button>
-      <button role="menuitem" onClick={downloadJson}><span className="file-menu-icon" aria-hidden="true">D</span><span><strong>Download authoring copy</strong><small>Keep versioned Blockwise JSON</small></span></button>
-      <button role="menuitem" onClick={() => inputRef.current?.click()}><span className="file-menu-icon" aria-hidden="true">I</span><span><strong>Import lesson</strong><small>Validated before it changes the editor</small></span></button>
+    {open && <div id="lesson-file-actions" className="file-menu-popover" role="group" aria-label="Lesson file actions">
+      <div className="file-menu-heading"><strong>Lesson files</strong><small>Authoring copy or GitHub Pages package</small></div>
+      <button aria-haspopup="dialog" onClick={requestPublish}><span className="file-menu-icon" aria-hidden="true">P</span><span><strong>Publish web lesson</strong><small>Check readiness and download the GitHub Pages package</small></span></button>
+      <button onClick={downloadJson}><span className="file-menu-icon" aria-hidden="true">D</span><span><strong>Download authoring copy</strong><small>Keep versioned Blockwise JSON</small></span></button>
+      <button onClick={() => inputRef.current?.click()}><span className="file-menu-icon" aria-hidden="true">I</span><span><strong>Import lesson</strong><small>Validated before it changes the editor</small></span></button>
       <input ref={inputRef} type="file" accept="application/json,.json" onChange={importFile} hidden />
       <div className="file-recovery-note"><strong>Device recovery</strong><small>{recoveryNotice}</small></div>
       {(message || errors.length > 0) && <div className={errors.length ? "file-menu-result error" : "file-menu-result"} role="status">

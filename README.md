@@ -36,9 +36,13 @@ Requires Node.js 22.13 or newer.
 
 Open http://localhost:3000. Run `corepack pnpm build` to verify a production build.
 
+## Publish learner lessons
+
+GitHub Pages deploys only reviewed learner exports placed under `published/`; it never deploys the Blockwise authoring application. See [Publishing learner lessons with GitHub Pages](docs/publishing-github-pages.md) for the folder contract, validation command, one-time Pages setting, stable lesson URLs, and rollback process.
+
 ## Direction
 
-The current product is a device-local authoring tool for individual lessons. Authors can download validated Blockwise JSON for continued editing and export a single-file learner HTML page for static hosting, including GitHub Pages. Account-backed storage and the future multi-lesson learning hub are deliberately outside this phase.
+The current product is a device-local authoring tool for individual lessons. Authors can download validated Blockwise JSON for continued editing and create a portable learner ZIP for static hosting, including GitHub Pages. The package keeps `index.html` together with referenced lesson tools such as the calculator. Account-backed storage and the future multi-lesson learning hub are deliberately outside this phase.
 
 [Design system and lesson composition](docs/design-system.md) defines section pacing, outcomes presentation, Button interactions, export parity, theme boundaries, and the visual review gate.
 

@@ -28,11 +28,26 @@ import {
 import { normalizeOptionalHttpsUrl } from "./media-authoring";
 import { isEmbeddedImageSource, normalizeOptionalImageSource } from "./image-source";
 import { questionCanBeGraded } from "./question-engine";
+import {
+  getWidgetDefinition,
+  type WidgetDefinition,
+} from "./widget-registry";
 
 export type LessonHtmlExport = {
   filename: string;
   html: string;
   warnings: string[];
+};
+
+export type LessonHtmlExportOptions = {
+  bundledWidgetRegistryKeys?: readonly string[];
+};
+
+export type ExportableWidget = {
+  domId: string;
+  registryKey: string;
+  launchLabel: string;
+  definition: WidgetDefinition;
 };
 
 const HTML_STYLE = String.raw`
@@ -80,6 +95,15 @@ body{background:var(--canvas)}
 .focus-control:focus-visible,.question-form input:focus-visible,.question-form button:focus-visible,.embed-fallback:focus-visible,.syllabus-link:focus-visible,.section-pager button:focus-visible,.lesson-action:focus-visible,.lesson-modal-close:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
 @media(max-width:720px){.outcomes-inner,.outcomes-image-top .outcomes-inner,.outcomes-image-left .outcomes-inner,.outcomes-image-right .outcomes-inner{grid-template-columns:1fr;grid-template-areas:"media" "copy" "goals"}.outcomes-image-none .outcomes-inner,.outcomes-image-background .outcomes-inner{grid-template-areas:"copy" "goals"}.lesson-outcomes-image img{min-height:220px;max-height:420px}.lesson-content-flow.layout-cards .lesson-content-page{grid-template-columns:1fr}.section-pager{flex-wrap:wrap}.section-pager [data-deck-status]{order:-1;width:100%;text-align:center}.lesson-content-flow.layout-spotlight .lesson-block{min-height:0}}
 @media print{.section-pager,.lesson-modal{display:none!important}.section-deck-page[hidden]{display:block!important}.lesson-content-flow.layout-spotlight .lesson-block{min-height:0}.lesson-action{border:1px solid #555;color:#000;background:#fff}}`;
+
+const WIDGET_STYLE = String.raw`
+.learner-widget-layer{position:relative;z-index:45}.widget-chip-tray{position:fixed;z-index:45;right:18px;bottom:18px;display:flex;align-items:center;gap:6px;max-width:calc(100vw - 36px);overflow-x:auto;padding:5px;border:1px solid var(--border);border-radius:999px;background:color-mix(in srgb,var(--surface) 94%,transparent);box-shadow:0 10px 32px #13291f24;backdrop-filter:blur(12px)}.widget-chip-label{margin-left:7px;color:var(--muted);font-size:.65rem;font-weight:850;letter-spacing:.08em;text-transform:uppercase;white-space:nowrap}.widget-chip{height:38px;display:flex;flex:none;align-items:center;gap:7px;border:0;border-radius:999px;background:color-mix(in srgb,var(--accent) 9%,var(--surface));padding:0 11px 0 5px;color:var(--accent);font-size:.78rem;font-weight:850;cursor:pointer}.widget-chip:hover,.widget-chip.active{background:var(--accent);color:var(--on-accent)}.widget-chip b{width:28px;height:28px;display:grid;place-items:center;border-radius:50%;background:var(--surface);color:var(--accent);font-size:.62rem}.widget-chip i{font-style:normal;font-size:.72rem}.widget-chip:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+.floating-widget{container-type:inline-size;position:fixed;z-index:90;left:16px;top:72px;width:min(320px,calc(100vw - 32px));height:min(540px,calc(100vh - 32px));min-width:min(280px,calc(100vw - 32px));min-height:min(420px,calc(100vh - 32px));max-width:calc(100vw - 32px);max-height:calc(100vh - 32px);display:flex;flex-direction:column;overflow:hidden;resize:both;border:1px solid #28473a;border-radius:13px;background:#0d0f0d;color:#fff;box-shadow:0 25px 80px #07130d70}.floating-widget[hidden]{display:none}.floating-widget.dragging{will-change:transform;transition:none}.floating-widget.dragging .floating-widget-head{cursor:grabbing}.floating-widget.dragging iframe{pointer-events:none}.floating-widget.minimized{width:min(360px,calc(100vw - 32px))!important;height:51px!important;min-width:0;min-height:51px;max-height:51px;resize:none}.floating-widget.maximized{inset:8px!important;width:calc(100vw - 16px)!important;height:calc(100vh - 16px)!important;min-width:0;min-height:0;max-width:none;max-height:none;resize:none}.floating-widget-head{height:51px;min-width:0;display:flex;flex:none;align-items:center;gap:8px;padding:0 9px;border-bottom:1px solid #314139;background:#18201c;color:#fff;cursor:move;touch-action:none;user-select:none}.floating-widget-head:focus-visible{outline:2px solid #beffdc;outline-offset:-3px}.widget-drag-handle{color:#84968d;font-size:14px}.widget-title-mark{width:29px;height:29px;display:grid;flex:none;place-items:center;border-radius:7px;background:#beffdc;color:#194a34;font-size:.62rem;font-weight:900}.widget-title-copy{min-width:62px;display:flex;flex:1;flex-direction:column;gap:2px}.widget-title-copy strong{overflow:hidden;text-overflow:ellipsis;color:#fff;font-size:.72rem;white-space:nowrap}.widget-title-copy small{overflow:hidden;text-overflow:ellipsis;color:#9baba2;font-size:.55rem;white-space:nowrap}.floating-widget-head>a,.floating-widget-head>button{width:28px;height:28px;display:grid;flex:none;place-items:center;border:0;border-radius:6px;background:#252f2a;color:#dce7e1;padding:0;text-decoration:none;font-size:.82rem;cursor:pointer}.floating-widget-head>a:hover,.floating-widget-head>button:hover{background:#33433b;color:#beffdc}.floating-widget-head>a:focus-visible,.floating-widget-head>button:focus-visible,.widget-zoom-controls button:focus-visible{outline:2px solid #beffdc;outline-offset:2px}.widget-zoom-controls{min-width:0;display:flex;flex:none;flex-direction:row;gap:2px;padding:2px;border:1px solid #34443c;border-radius:7px;background:#101713}.widget-zoom-controls button{min-width:37px;height:24px;display:inline-flex;align-items:center;justify-content:center;gap:3px;border:0;border-radius:5px;background:transparent;color:#aebdb5;padding:0 6px;font-size:.52rem;font-weight:850;cursor:pointer}.widget-zoom-controls button small{color:inherit;font-size:.48rem;font-weight:700}.widget-zoom-controls button[aria-pressed="true"]{background:#beffdc;color:#194a34}.floating-widget:not(.maximized) .widget-external-link{display:none}
+.floating-widget-body{min-width:0;min-height:0;display:flex;flex:1;position:relative;overflow:hidden;background:#0d0f0d}.floating-widget.minimized .floating-widget-body{display:none}.widget-viewport{width:100%;height:100%;min-width:0;min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-color:#506159 #121814;scrollbar-width:thin}.widget-stage-centre{min-width:100%;min-height:100%;display:grid;place-items:center;background:#0d0f0d}.widget-scale-stage{position:relative;flex:none;overflow:hidden;background:#0d0f0d}.floating-widget iframe{position:absolute;inset:0 auto auto 0;display:block;max-width:none;max-height:none;border:0;background:#0d0f0d;transform-origin:top left}.widget-loading{position:absolute;inset:0;z-index:3;display:grid;place-items:center;align-content:center;gap:10px;background:#0d0f0d;color:#dfe8e3}.widget-loading.loaded{display:none}.widget-loading span{width:24px;height:24px;border:2px solid #405249;border-top-color:#beffdc;border-radius:50%;animation:widget-spin .8s linear infinite}.widget-loading strong{font-size:.72rem}@keyframes widget-spin{to{transform:rotate(360deg)}}
+@container(max-width:350px){.widget-title-copy{min-width:0}.widget-title-copy small,.widget-drag-handle{display:none}.floating-widget-head{gap:4px;padding-inline:6px}.widget-zoom-controls button{min-width:34px;padding-inline:4px}}
+@media(max-width:640px){.widget-chip-tray{right:8px;bottom:8px}.widget-chip-label{display:none}.floating-widget{inset:8px!important;width:calc(100vw - 16px)!important;height:calc(100vh - 16px)!important;min-width:0;min-height:0;max-width:none;max-height:none;resize:none}.floating-widget.minimized{inset:auto 8px 56px auto!important;width:min(360px,calc(100vw - 16px))!important;height:51px!important}.widget-title-copy small,.widget-drag-handle,[data-widget-maximize]{display:none}}
+@media(prefers-reduced-motion:reduce){.widget-loading span{animation:none}}
+@media print{.learner-widget-layer{display:none!important}}`;
 
 const HTML_SCRIPT = String.raw`
 (function(){
@@ -243,8 +267,9 @@ const HTML_SCRIPT = String.raw`
     });
   });
   document.addEventListener("keydown",function(event){
-    if(event.key==="Escape"&&focused){var active=document.activeElement;clearFocus();if(active&&typeof active.focus==="function"){active.focus();}}
-    if(event.key==="Escape"&&modal&&modal.hasAttribute("open")&&typeof modal.close!=="function"){closeModal();}
+    if(event.key!=="Escape"){return;}
+    if(modal&&modal.hasAttribute("open")){if(typeof modal.close!=="function"){event.preventDefault();closeModal();}return;}
+    if(focused&&!document.querySelector("[data-widget-window]:not([hidden])")){var active=document.activeElement;clearFocus();if(active&&typeof active.focus==="function"){active.focus();}}
   });
 
   function numericValue(raw){
@@ -298,6 +323,98 @@ const HTML_SCRIPT = String.raw`
       showResult(form,correct,message||feedback(form,correct?"[data-feedback-correct]":"[data-feedback-incorrect]"));
     });
   });
+
+})();
+`;
+
+const WIDGET_SCRIPT = String.raw`
+(function(){
+  "use strict";
+  var widgetStates=[];
+  function widgetNumber(node,name,fallback){var parsed=Number(node.getAttribute(name));return Number.isFinite(parsed)&&parsed>0?parsed:fallback;}
+  function widgetClamp(value,minimum,maximum){return Math.max(minimum,Math.min(maximum,value));}
+  function widgetPosition(state,left,top){
+    var width=state.host.getBoundingClientRect().width||state.defaultWidth;
+    var height=state.minimized?51:state.host.getBoundingClientRect().height||state.defaultHeight;
+    return {left:widgetClamp(left,8,Math.max(8,window.innerWidth-width-8)),top:widgetClamp(top,8,Math.max(8,window.innerHeight-height-8))};
+  }
+  function applyWidgetPosition(state,left,top){var next=widgetPosition(state,left,top);state.left=next.left;state.top=next.top;state.host.style.left=next.left+"px";state.host.style.top=next.top+"px";}
+  function syncWidgetWindowControls(state){
+    state.host.classList.toggle("minimized",state.minimized);state.host.classList.toggle("maximized",state.maximized);
+    state.minimize.setAttribute("aria-pressed",state.minimized?"true":"false");state.minimize.setAttribute("aria-label",(state.minimized?"Restore ":"Minimize ")+state.label);state.minimize.innerHTML=state.minimized?"&#9633;":"&minus;";
+    state.maximize.setAttribute("aria-pressed",state.maximized?"true":"false");state.maximize.setAttribute("aria-label",(state.maximized?"Restore ":"Maximize ")+state.label);state.maximize.innerHTML=state.maximized?"&#10529;":"&#10530;";
+  }
+  function updateWidgetScale(state){
+    if(state.host.hidden||state.minimized){return;}
+    var width=state.viewport.clientWidth;var height=state.viewport.clientHeight;if(width<1||height<1){return;}
+    var raw=Math.min(1,width/state.intrinsicWidth,height/state.intrinsicHeight);
+    state.fitScale=Math.round(Math.max(state.minFitScale,raw)*1000)/1000;
+    var scale=state.zoomMode==="actual"?1:state.fitScale;
+    state.stage.style.width=state.intrinsicWidth*scale+"px";
+    state.stage.style.height=state.intrinsicHeight*scale+"px";
+    state.frame.style.transform="scale("+scale+")";
+    state.fitPercent.textContent=Math.round(state.fitScale*100)+"%";
+    state.live.textContent=state.label+" at "+Math.round(scale*100)+" percent";
+    state.fit.setAttribute("aria-pressed",state.zoomMode==="fit"?"true":"false");
+    state.actual.setAttribute("aria-pressed",state.zoomMode==="actual"?"true":"false");
+  }
+  function closeWidget(state,restoreFocus){
+    state.host.hidden=true;state.launcher.classList.remove("active");state.launcher.setAttribute("aria-expanded","false");
+    state.host.classList.remove("dragging");state.minimized=false;state.maximized=false;state.restore=null;syncWidgetWindowControls(state);
+    if(restoreFocus){state.launcher.focus();}
+  }
+  function openWidget(state){
+    widgetStates.forEach(function(candidate){if(candidate!==state&&!candidate.host.hidden){closeWidget(candidate,false);}});
+    var width=Math.min(state.defaultWidth,window.innerWidth-16);var height=Math.min(state.defaultHeight,window.innerHeight-16);
+    state.host.style.width=width+"px";state.host.style.height=height+"px";state.zoomMode="fit";
+    state.host.hidden=false;state.launcher.classList.add("active");state.launcher.setAttribute("aria-expanded","true");
+    state.minimized=false;state.maximized=false;state.restore=null;syncWidgetWindowControls(state);
+    applyWidgetPosition(state,window.innerWidth-width-24,Math.max(8,Math.round((window.innerHeight-height)/2)));
+    requestAnimationFrame(function(){updateWidgetScale(state);state.handle.focus();});
+  }
+  document.querySelectorAll("[data-widget-window]").forEach(function(host){
+    var id=host.getAttribute("data-widget-id");var launcher=id&&document.querySelector('[data-widget-launch][data-widget-id="'+id+'"]');
+    var handle=host.querySelector("[data-widget-drag-handle]");var viewport=host.querySelector("[data-widget-viewport]");var stage=host.querySelector("[data-widget-stage]");var frame=host.querySelector("iframe");
+    var fit=host.querySelector("[data-widget-fit]");var actual=host.querySelector("[data-widget-actual]");var fitPercent=host.querySelector("[data-widget-fit-percent]");var live=host.querySelector("[data-widget-scale-live]");
+    var minimize=host.querySelector("[data-widget-minimize]");var maximize=host.querySelector("[data-widget-maximize]");var close=host.querySelector("[data-widget-close]");var loading=host.querySelector("[data-widget-loading]");
+    if(!launcher||!handle||!viewport||!stage||!frame||!fit||!actual||!fitPercent||!live||!minimize||!maximize||!close){return;}
+    var state={host:host,launcher:launcher,handle:handle,viewport:viewport,stage:stage,frame:frame,fit:fit,actual:actual,fitPercent:fitPercent,live:live,minimize:minimize,maximize:maximize,loading:loading,label:host.getAttribute("data-widget-label")||"Lesson tool",intrinsicWidth:widgetNumber(host,"data-intrinsic-width",520),intrinsicHeight:widgetNumber(host,"data-intrinsic-height",800),minFitScale:widgetNumber(host,"data-min-fit-scale",.5),defaultWidth:widgetNumber(host,"data-default-width",320),defaultHeight:widgetNumber(host,"data-default-height",540),fitScale:1,zoomMode:"fit",left:16,top:72,minimized:false,maximized:false,restore:null,drag:null,animationFrame:null};
+    widgetStates.push(state);
+    launcher.addEventListener("click",function(){if(host.hidden){openWidget(state);}else{closeWidget(state,true);}});
+    close.addEventListener("click",function(){closeWidget(state,true);});
+    frame.addEventListener("load",function(){if(loading){loading.classList.add("loaded");}});
+    fit.addEventListener("click",function(){state.zoomMode="fit";updateWidgetScale(state);});
+    actual.addEventListener("click",function(){state.zoomMode="actual";updateWidgetScale(state);});
+    minimize.addEventListener("click",function(){
+      if(state.maximized){state.maximized=false;if(state.restore){host.style.width=state.restore.width+"px";host.style.height=state.restore.height+"px";state.left=state.restore.left;state.top=state.restore.top;}}
+      state.minimized=!state.minimized;syncWidgetWindowControls(state);requestAnimationFrame(function(){applyWidgetPosition(state,state.left,state.top);updateWidgetScale(state);});
+    });
+    maximize.addEventListener("click",function(){
+      if(!state.maximized){state.minimized=false;host.classList.remove("minimized");var rect=host.getBoundingClientRect();state.restore={left:rect.left,top:rect.top,width:rect.width,height:rect.height};state.maximized=true;host.style.left="8px";host.style.top="8px";host.style.width=Math.max(0,window.innerWidth-16)+"px";host.style.height=Math.max(0,window.innerHeight-16)+"px";}
+      else{state.maximized=false;if(state.restore){host.style.width=state.restore.width+"px";host.style.height=state.restore.height+"px";applyWidgetPosition(state,state.restore.left,state.restore.top);}}
+      syncWidgetWindowControls(state);requestAnimationFrame(function(){updateWidgetScale(state);});
+    });
+    handle.addEventListener("pointerdown",function(event){
+      if(state.maximized||window.matchMedia("(max-width:640px)").matches||event.target.closest("button,a")){return;}
+      var rect=host.getBoundingClientRect();state.drag={pointerId:event.pointerId,offsetX:event.clientX-rect.left,offsetY:event.clientY-rect.top,originLeft:rect.left,originTop:rect.top,nextLeft:rect.left,nextTop:rect.top,width:rect.width,height:state.minimized?51:rect.height};host.classList.add("dragging");handle.setPointerCapture(event.pointerId);
+    });
+    handle.addEventListener("pointermove",function(event){
+      var drag=state.drag;if(!drag||drag.pointerId!==event.pointerId){return;}
+      var nextLeft=widgetClamp(event.clientX-drag.offsetX,8,Math.max(8,window.innerWidth-drag.width-8));var nextTop=widgetClamp(event.clientY-drag.offsetY,8,Math.max(8,window.innerHeight-drag.height-8));drag.nextLeft=nextLeft;drag.nextTop=nextTop;
+      if(state.animationFrame!==null){return;}state.animationFrame=requestAnimationFrame(function(){state.animationFrame=null;if(!state.drag){return;}host.style.transform="translate3d("+(state.drag.nextLeft-state.drag.originLeft)+"px,"+(state.drag.nextTop-state.drag.originTop)+"px,0)";});
+    });
+    function endWidgetDrag(event){
+      var drag=state.drag;if(drag&&drag.pointerId===event.pointerId){if(state.animationFrame!==null){cancelAnimationFrame(state.animationFrame);state.animationFrame=null;}host.style.transform="";host.classList.remove("dragging");state.drag=null;applyWidgetPosition(state,drag.nextLeft,drag.nextTop);}if(handle.hasPointerCapture(event.pointerId)){handle.releasePointerCapture(event.pointerId);}
+    }
+    handle.addEventListener("pointerup",endWidgetDrag);handle.addEventListener("pointercancel",endWidgetDrag);handle.addEventListener("lostpointercapture",endWidgetDrag);
+    handle.addEventListener("keydown",function(event){
+      if(state.maximized||event.target.closest("button,a")){return;}var distance=event.shiftKey?32:12;var delta={ArrowLeft:[-distance,0],ArrowRight:[distance,0],ArrowUp:[0,-distance],ArrowDown:[0,distance]}[event.key];if(!delta){return;}event.preventDefault();applyWidgetPosition(state,state.left+delta[0],state.top+delta[1]);
+    });
+    if(typeof ResizeObserver==="function"){var observer=new ResizeObserver(function(){if(!state.host.hidden&&!state.maximized&&!state.drag){applyWidgetPosition(state,state.left,state.top);}updateWidgetScale(state);});observer.observe(viewport);}
+  });
+  window.addEventListener("resize",function(){widgetStates.forEach(function(state){if(state.host.hidden){return;}if(state.maximized){state.host.style.width=Math.max(0,window.innerWidth-16)+"px";state.host.style.height=Math.max(0,window.innerHeight-16)+"px";}else{applyWidgetPosition(state,state.left,state.top);}updateWidgetScale(state);});});
+  window.addEventListener("message",function(event){if(!event.data||event.data.type!=="blockwise:close-widget"){return;}var frameWidgetState=widgetStates.find(function(state){return state.frame.contentWindow===event.source;});if(frameWidgetState&&!frameWidgetState.host.hidden){closeWidget(frameWidgetState,true);}});
+  document.addEventListener("keydown",function(event){if(event.key!=="Escape"||event.defaultPrevented||document.querySelector("[data-lesson-modal][open]")){return;}var openWidgetState=widgetStates.find(function(state){return !state.host.hidden;});if(openWidgetState){closeWidget(openWidgetState,true);}});
 })();
 `;
 
@@ -410,6 +527,37 @@ function safeContentLayout(value: unknown): LessonContentLayout {
 
 function slug(value: string): string {
   return value.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 64) || "lesson";
+}
+
+export function widgetCompanionPackagePath(source: string): string | undefined {
+  if (!source.startsWith("./widgets/")) return undefined;
+  const path = source.slice(2);
+  if (!path.endsWith(".html") || path.includes("\\") || path.includes("\0")) return undefined;
+  const segments = path.split("/");
+  if (segments.some((segment) => !segment || segment === "." || segment === ".." || !/^[a-zA-Z0-9._-]+$/.test(segment))) {
+    return undefined;
+  }
+  return path;
+}
+
+export function getLessonExportableWidgets(document: LessonDocument): ExportableWidget[] {
+  return document.widgets.flatMap((reference, index) => {
+    const definition = getWidgetDefinition(reference.registryKey);
+    if (!definition || !widgetCompanionPackagePath(definition.source)) return [];
+    return [{
+      domId: `bw-widget-${index + 1}`,
+      registryKey: reference.registryKey,
+      launchLabel: reference.launchLabel.trim() || definition.label,
+      definition,
+    }];
+  });
+}
+
+function renderWidgetTray(widgets: readonly ExportableWidget[]): string {
+  if (!widgets.length) return "";
+  const launchers = widgets.map((widget) => `<button type="button" class="widget-chip" data-widget-launch data-widget-id="${escapeHtml(widget.domId)}" aria-expanded="false" aria-controls="${escapeHtml(widget.domId)}-window" aria-haspopup="dialog"><b aria-hidden="true">${escapeHtml(widget.definition.glyph)}</b><span>${escapeHtml(widget.launchLabel)}</span><i aria-hidden="true">&#8599;</i></button>`).join("");
+  const windows = widgets.map((widget) => `<div id="${escapeHtml(widget.domId)}-window" class="floating-widget" data-widget-window data-widget-id="${escapeHtml(widget.domId)}" data-widget-label="${escapeHtml(widget.launchLabel)}" data-intrinsic-width="${escapeHtml(widget.definition.intrinsicWidth)}" data-intrinsic-height="${escapeHtml(widget.definition.intrinsicHeight)}" data-min-fit-scale="${escapeHtml(widget.definition.minFitScale)}" data-default-width="${escapeHtml(widget.definition.defaultWidth)}" data-default-height="${escapeHtml(widget.definition.defaultHeight)}" role="dialog" aria-modal="false" aria-label="${escapeHtml(widget.launchLabel)} floating widget" hidden><div class="floating-widget-head" data-widget-drag-handle tabindex="0" aria-label="${escapeHtml(widget.launchLabel)} window. Drag to move, use arrow keys, or press Shift Escape from inside the tool to close it."><span class="widget-drag-handle" aria-hidden="true">&#10247;</span><span class="widget-title-mark" aria-hidden="true">${escapeHtml(widget.definition.glyph)}</span><div class="widget-title-copy"><strong>${escapeHtml(widget.launchLabel)}</strong><small>Auto-fit &middot; Shift+Esc closes</small></div><div class="widget-zoom-controls" role="group" aria-label="${escapeHtml(widget.launchLabel)} zoom"><button type="button" data-widget-fit aria-pressed="true">Fit <small data-widget-fit-percent>100%</small></button><button type="button" data-widget-actual aria-pressed="false">100%</button></div><a class="widget-external-link" href="${escapeHtml(widget.definition.source)}" target="_blank" rel="noopener noreferrer" aria-label="Open ${escapeHtml(widget.launchLabel)} in a new tab" title="Open in a new tab">&#8599;</a><button type="button" data-widget-maximize aria-pressed="false" aria-label="Maximize ${escapeHtml(widget.launchLabel)}" title="Maximize window">&#10530;</button><button type="button" data-widget-minimize aria-pressed="false" aria-label="Minimize ${escapeHtml(widget.launchLabel)}" title="Minimize">&minus;</button><button type="button" data-widget-close aria-label="Close ${escapeHtml(widget.launchLabel)}" title="Close">&times;</button></div><div class="floating-widget-body" data-widget-body><div class="widget-loading" data-widget-loading><span aria-hidden="true"></span><strong>Loading ${escapeHtml(widget.launchLabel)}&hellip;</strong></div><div class="widget-viewport" data-widget-viewport><div class="widget-stage-centre"><div class="widget-scale-stage" data-widget-stage><iframe src="${escapeHtml(widget.definition.source)}" title="${escapeHtml(widget.definition.description)}. Press Shift Escape to close the tool window." width="${escapeHtml(widget.definition.intrinsicWidth)}" height="${escapeHtml(widget.definition.intrinsicHeight)}" sandbox="allow-scripts" allow="clipboard-write" referrerpolicy="no-referrer" loading="lazy"></iframe></div></div></div><span class="widget-scale-live sr-only" data-widget-scale-live aria-live="polite"></span></div></div>`).join("");
+  return `<aside class="learner-widget-layer" data-widget-layer><div class="widget-chip-tray" aria-label="Lesson tools"><span class="widget-chip-label">Lesson tools</span>${launchers}</div>${windows}</aside>`;
 }
 
 function renderPlaceholder(kind: "image" | "video" | "embed", detail: string): string {
@@ -533,7 +681,10 @@ function renderBlock(
   return `<article id="${exportId}" class="lesson-block ${escapeHtml(block.kind)}" data-lesson-block data-block-kind="${escapeHtml(block.kind)}">${focusControl}${calloutMark}${lead}<h2 class="block-heading">${escapeHtml(block.title)}</h2><p class="block-body">${escapeHtml(block.body)}</p>${supplement}</article>`;
 }
 
-function exportWarnings(document: LessonDocument): string[] {
+function exportWarnings(
+  document: LessonDocument,
+  bundledWidgetRegistryKeys: readonly string[] = [],
+): string[] {
   const warnings: string[] = [];
   const assets = new Map(document.assets.map((asset) => [asset.id, asset]));
   const blockIds = new Set(document.blocks.map((block) => block.id));
@@ -579,7 +730,12 @@ function exportWarnings(document: LessonDocument): string[] {
   if (unfinishedSyllabusLinks) warnings.push(`${unfinishedSyllabusLinks} syllabus link${unfinishedSyllabusLinks === 1 ? " is" : "s are"} incomplete or unsafe and will be omitted.`);
   if (unfinishedButtons) warnings.push(`${unfinishedButtons} button block${unfinishedButtons === 1 ? " has" : "s have"} no usable click action.`);
   if (unsupportedInteractions) warnings.push(`${unsupportedInteractions} interaction${unsupportedInteractions === 1 ? " is" : "s are"} not implemented in standalone HTML yet.`);
-  if (document.widgets.length) warnings.push("Widget companion files are not included in this single-file export yet.");
+  const exportableWidgets = getLessonExportableWidgets(document);
+  const unavailableWidgets = document.widgets.length - exportableWidgets.length;
+  const bundledKeys = new Set(bundledWidgetRegistryKeys);
+  const companionWidgets = exportableWidgets.filter((widget) => !bundledKeys.has(widget.registryKey));
+  if (unavailableWidgets) warnings.push(`${unavailableWidgets} widget${unavailableWidgets === 1 ? " is" : "s are"} not registered for secure learner export and will be omitted.`);
+  if (companionWidgets.length) warnings.push("Widget companion files are not included in this single-file export. Use the web lesson package to publish working lesson tools.");
   return warnings;
 }
 
@@ -587,7 +743,10 @@ export function lessonHtmlDownloadName(document: LessonDocument): string {
   return `${slug(document.title)}.html`;
 }
 
-export function createLessonHtmlExport(document: LessonDocument): LessonHtmlExport {
+export function createLessonHtmlExport(
+  document: LessonDocument,
+  options: LessonHtmlExportOptions = {},
+): LessonHtmlExport {
   const presetId = getLessonThemePresetId(document.theme);
   const preset = getLessonThemePreset(presetId);
   const assets = new Map(document.assets.map((asset) => [asset.id, asset]));
@@ -650,7 +809,13 @@ export function createLessonHtmlExport(document: LessonDocument): LessonHtmlExpo
     return `<div class="section-deck-page lesson-content-page" data-deck-page data-page-index="${pageIndex}" role="group" aria-label="Lesson content page ${pageIndex + 1} of ${contentPages.length}">${pageBlocks}</div>`;
   }).join("\n");
   const contentDeck = `<div class="lesson-content-flow layout-${contentLayout} section-deck" data-section-deck data-deck-mode="${contentPresentation.mode}" data-content-layout="${contentLayout}"><div data-deck-pages>${blocks}</div>${renderDeckPager("Lesson content pages", contentPages.length)}<noscript><p class="question-unavailable">Without JavaScript, paced pages are shown as one continuous lesson and interactive controls are unavailable.</p></noscript></div>`;
-  const warnings = exportWarnings(document);
+  const bundledWidgetKeys = new Set(options.bundledWidgetRegistryKeys ?? []);
+  const exportableWidgets = getLessonExportableWidgets(document)
+    .filter((widget) => bundledWidgetKeys.has(widget.registryKey));
+  const widgetTray = renderWidgetTray(exportableWidgets);
+  const htmlStyle = HTML_STYLE + (exportableWidgets.length ? WIDGET_STYLE : "");
+  const htmlScript = HTML_SCRIPT + (exportableWidgets.length ? WIDGET_SCRIPT : "");
+  const warnings = exportWarnings(document, options.bundledWidgetRegistryKeys);
   const imageOrigins = new Set<string>();
   const mediaOrigins = new Set<string>();
   const frameOrigins = new Set<string>();
@@ -673,8 +838,15 @@ export function createLessonHtmlExport(document: LessonDocument): LessonHtmlExpo
       if (source) frameOrigins.add(new URL(source).origin);
     }
   });
+  if (exportableWidgets.length) frameOrigins.add("'self'");
   const sources = (origins: Set<string>) => origins.size ? [...origins].sort().join(" ") : "'none'";
-  const csp = `default-src 'none'; base-uri 'none'; object-src 'none'; script-src 'sha256-+87Z4v2aDPe0L3OeIOZC5Hx923KvhDH3xFEAgpZ84os='; script-src-attr 'none'; style-src 'sha256-JG+oeb6NRae24vayeo6OyN5I10JlxrJ5AL5S1enUDsY='; style-src-attr 'none'; img-src ${sources(imageOrigins)}; media-src ${sources(mediaOrigins)}; frame-src ${sources(frameOrigins)}; connect-src 'none'; font-src 'none'; form-action 'none'`;
+  const styleHash = exportableWidgets.length
+    ? "xom8qJGbvNhn6yT0j2EqBl7K0L7mCvfM47AC9mx4now="
+    : "JG+oeb6NRae24vayeo6OyN5I10JlxrJ5AL5S1enUDsY=";
+  const scriptHash = exportableWidgets.length
+    ? "0ghk96ngpajeUwN5dM9zMxIfJTEryIb6xdsXUakdrEE="
+    : "6ruKO/BXZjXQ4XBjsS0YMh6at2oMG9F9hobhTx5WTvM=";
+  const csp = `default-src 'none'; base-uri 'none'; object-src 'none'; script-src 'sha256-${scriptHash}'; script-src-attr 'none'; style-src 'sha256-${styleHash}'; style-src-attr 'none'; img-src ${sources(imageOrigins)}; media-src ${sources(mediaOrigins)}; frame-src ${sources(frameOrigins)}; connect-src 'none'; font-src 'none'; form-action 'none'`;
   const html = `<!doctype html>
 <html lang="en">
 <head>
@@ -684,16 +856,16 @@ export function createLessonHtmlExport(document: LessonDocument): LessonHtmlExpo
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="generator" content="Blockwise ${escapeHtml(document.schemaVersion)}">
 <title>${escapeHtml(document.title)}</title>
-<style>${HTML_STYLE}</style>
+<style>${htmlStyle}</style>
 </head>
 <body class="theme-${presetId}">
 <a class="skip-link" href="#lesson-content">Skip to lesson</a>
 <div class="reading-progress" aria-hidden="true"><progress id="reading-progress-bar" max="1" value="0"></progress></div>
 <header class="lesson-hero${heroCoverClass}" data-section-type="title" aria-labelledby="lesson-title">${heroCoverImage}${heroCoverScrim}${heroPattern}<div class="lesson-hero-inner"><div class="hero-wordmark"><span class="hero-mark" aria-hidden="true">B</span><span>Blockwise lesson</span></div><p class="lesson-kicker">A guided learning experience</p><h1 id="lesson-title">${escapeHtml(document.title)}</h1><div class="lesson-meta"><span>${escapeHtml(document.brief.durationMinutes)} minutes</span><span>${escapeHtml(document.brief.outcomes.length)} learning outcome${document.brief.outcomes.length === 1 ? "" : "s"}</span><span>${escapeHtml(preset.label)} theme</span></div><a class="hero-start" href="#lesson-outcomes">View learning outcomes <span aria-hidden="true">&darr;</span></a></div>${heroMotif}</header>
-<main id="lesson-content" class="lesson-main" data-lesson-root><p id="focus-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></p><section id="lesson-outcomes" class="lesson-outcomes-section outcomes-image-${outcomesPlacement}" data-section-type="outcomes" data-paging-mode="${outcomesPresentation.mode}" aria-labelledby="outcomes-title">${outcomesBackgroundImage}<div class="outcomes-inner">${outcomesForegroundImage}<div class="outcomes-copy"><p class="section-kicker">Before you begin</p><h2 id="outcomes-title">What you&rsquo;ll be able to do</h2><p>Keep these goals in view as you work through the explanation, examples and practice.</p></div><div class="outcomes-goals">${outcomesDeck}</div></div></section><section class="lesson-content-section" data-section-type="content" data-paging-mode="${contentPresentation.mode}" data-content-layout="${contentLayout}" aria-labelledby="content-title"><div class="lesson-content-inner"><header class="content-intro"><p class="section-kicker">Lesson content</p><h2 id="content-title">Learn it, see it, try it.</h2><p>Move through each idea in sequence. Interactive checks appear at the point where they are most useful.</p></header>${contentDeck}</div></section></main>
+<main id="lesson-content" class="lesson-main" data-lesson-root><p id="focus-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></p><section id="lesson-outcomes" class="lesson-outcomes-section outcomes-image-${outcomesPlacement}" data-section-type="outcomes" data-paging-mode="${outcomesPresentation.mode}" aria-labelledby="outcomes-title">${outcomesBackgroundImage}<div class="outcomes-inner">${outcomesForegroundImage}<div class="outcomes-copy"><p class="section-kicker">Before you begin</p><h2 id="outcomes-title">What you&rsquo;ll be able to do</h2><p>Keep these goals in view as you work through the explanation, examples and practice.</p></div><div class="outcomes-goals">${outcomesDeck}</div></div></section><section class="lesson-content-section" data-section-type="content" data-paging-mode="${contentPresentation.mode}" data-content-layout="${contentLayout}" aria-labelledby="content-title"><div class="lesson-content-inner"><header class="content-intro"><p class="section-kicker">Lesson content</p><h2 id="content-title">Learn it, see it, try it.</h2><p>Move through each idea in sequence. Interactive checks appear at the point where they are most useful.</p></header>${contentDeck}</div></section></main>${widgetTray}
 <dialog id="lesson-modal" class="lesson-modal" data-lesson-modal aria-labelledby="lesson-modal-title"><header class="lesson-modal-head"><h2 id="lesson-modal-title" data-modal-title>Lesson detail</h2><button type="button" class="lesson-modal-close" data-modal-close>Close</button></header><div class="lesson-modal-content" data-modal-content></div></dialog>
 <footer class="lesson-footer">Created with Blockwise &middot; learner lesson export</footer>
-<script>${HTML_SCRIPT}</script>
+<script>${htmlScript}</script>
 </body>
 </html>`;
   return { filename: lessonHtmlDownloadName(document), html, warnings };

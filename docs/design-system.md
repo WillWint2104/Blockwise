@@ -145,13 +145,13 @@ AI-authored lessons must:
 
 Theme choice may influence tone, pacing, and registered presentation selection, but it must not alter facts, outcomes, question correctness, or accessibility requirements.
 
-## Standalone lesson export
+## Portable lesson export
 
-The current publishing target is one portable HTML file per lesson for static hosting, including GitHub Pages. The export contains the theme, responsive lesson styles, section pagers, reviewed question checking, and supported Button interactions without requiring the Blockwise authoring application or a server. Uploaded images are embedded within the lesson budget; validated remote images, video, and embeds retain their HTTPS sources.
+The current publishing target is one portable web package per lesson for static hosting, including GitHub Pages. Its `index.html` contains the theme, responsive lesson styles, section pagers, reviewed question checking, and supported Button interactions without requiring the Blockwise authoring application or an application server. Uploaded images are embedded within the lesson budget; validated remote images, video, and embeds retain their HTTPS sources. Referenced registered widgets are added as companion files while their chips and floating windows remain part of the learner page.
 
 Export must resolve the same section pacing, outcomes image placement, syllabus references, block order, and interaction targets as Preview. It applies a restrictive Content Security Policy derived from validated media origins. Unsafe or incomplete images and links are omitted, unusable Buttons are disabled, and author-facing warnings identify unfinished media, questions, embeds, syllabus references, or actions.
 
-This is intentionally a single-lesson export. It does not provide accounts, analytics, learner data collection, cross-lesson progress, or a course hub. Packaged widget companion files are not yet included, so authors must review export warnings before publishing. Device-local recovery and JSON download remain the editing path; the exported HTML is learner output, not the source document for re-import.
+This is intentionally a single-lesson export. It does not provide accounts, analytics, learner data collection, cross-lesson progress, or a course hub. The Publish readiness gate must pass before its ZIP is treated as public; incomplete lessons may produce a clearly labelled draft package for private testing. Device-local recovery and JSON download remain the editing path; the exported learner files are not the source document for re-import.
 
 ## Responsive and accessibility requirements
 

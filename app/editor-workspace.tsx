@@ -15,6 +15,7 @@ import { LessonFileMenu } from "./lesson-file-menu";
 import { MAX_LESSON_EMBEDDED_IMAGE_SOURCE_CHARS, isEmbeddedImageSource } from "./image-source";
 import { TitlePageInspector } from "./title-page-settings-panel";
 import { OutcomesSectionInspector } from "./outcomes-section-settings-panel";
+import { PublishReadinessDialog } from "./publish-readiness-dialog";
 import type { AssetIntent, BlockKind, LessonBlock, LessonBrief, LessonContentPresentation, LessonDocument, LessonOutcomesPresentation } from "./lesson-document";
 import { resolveLessonOutcomesPresentation, starterLessonDocument, validateLessonDocument } from "./lesson-document";
 import { applyLessonTheme, type LessonThemePresetId } from "./lesson-themes";
@@ -87,8 +88,11 @@ export function EditorWorkspace() {
   const [structureOpen, setStructureOpen] = useState(false);
   const [currentLesson, setCurrentLesson] = useState(3);
   const [aiOpen, setAiOpen] = useState(false);
+  const [publishOpen, setPublishOpen] = useState(false);
+  const [publishReturnFocusElement, setPublishReturnFocusElement] = useState<HTMLElement | null>(null);
   const [activeTool, setActiveTool] = useState<AuthoringTool | null>(null);
   const insertionCursor = useRef<number | null>(null);
+  const shareButtonRef = useRef<HTMLButtonElement>(null);
   const activeBlockId = selection.kind === "block" ? selection.blockId : undefined;
   const currentBlock = activeBlockId
     ? lessonDocument.blocks.find((block) => block.id === activeBlockId)
@@ -114,6 +118,7 @@ export function EditorWorkspace() {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (publishOpen) return;
       const key = event.key.toLowerCase();
       const modifier = event.ctrlKey || event.metaKey;
       if (mode === "build" && modifier && key === "z") {
@@ -330,6 +335,12 @@ export function EditorWorkspace() {
         ? "Local save unavailable"
         : "Saved locally";
   const saveTitle = savedAt ? `Device copy saved ${new Date(savedAt).toLocaleString()}` : recoveryNotice;
+  const openPublish = (returnFocusElement?: HTMLElement | null) => {
+    setActiveTool(null);
+    setAiOpen(false);
+    setPublishReturnFocusElement(returnFocusElement ?? shareButtonRef.current);
+    setPublishOpen(true);
+  };
 
   return <main className="app-shell" onClick={handleWorkspaceClick}>
     <header className="topbar">
@@ -338,10 +349,10 @@ export function EditorWorkspace() {
       <div className="top-actions">
         <span className={validation.ok ? "schema-state" : "schema-state needs-review"} title={validation.ok ? "This lesson conforms to the current Blockwise document contract" : "This draft needs attention before publishing"}>{validation.ok ? `\u2713 Schema ${lessonDocument.schemaVersion}` : "! Needs review"}</span>
         <button className="ai-launch" onClick={() => { setActiveTool(null); setAiOpen(true); }}><span aria-hidden="true">{"\u2726"}</span> AI lesson</button>
-        <LessonFileMenu document={lessonDocument} recoveryNotice={recoveryNotice} onImport={importDocument} />
+        <LessonFileMenu document={lessonDocument} recoveryNotice={recoveryNotice} onImport={importDocument} onRequestPublish={openPublish} />
         <button className="icon-button" aria-label="Undo" title="Undo (Ctrl/Cmd+Z)" onClick={undo} disabled={!canUndo}>{"\u21b6"}</button><button className="icon-button" aria-label="Redo" title="Redo (Ctrl/Cmd+Shift+Z)" onClick={redo} disabled={!canRedo}>{"\u21b7"}</button>
         <div className="mode-toggle"><button className={mode === "build" ? "active" : ""} onClick={() => { setMode("build"); setStructureOpen(false); }}>Build</button><button className={mode === "preview" ? "active" : ""} onClick={() => { setMode("preview"); setActiveTool(null); setOutlineOpen(false); setOutlinePinned(false); setStructureOpen(false); }}>Preview</button></div>
-        <button className="share-button">Share</button><button className="avatar">WW</button>
+        <button ref={shareButtonRef} className="share-button" aria-haspopup="dialog" aria-expanded={publishOpen} onClick={(event) => openPublish(event.currentTarget)}>Share</button><button className="avatar">WW</button>
       </div>
     </header>
     <div className={`workspace ${mode} ${settingsOpen && mode === "build" && !structureOpen ? "settings-visible" : ""} ${outlinePinned && outlineOpen ? "outline-pinned" : ""} ${structureOpen ? "structure-open" : ""}`}>
@@ -384,6 +395,7 @@ export function EditorWorkspace() {
     </div>
     <WidgetTray widgets={lessonDocument.widgets} />
     {aiOpen && <AiLessonPanel open document={lessonDocument} onClose={() => setAiOpen(false)} onImport={importDocument} onSaveBrief={saveBrief} />}
+    {publishOpen && <PublishReadinessDialog open document={lessonDocument} onClose={() => setPublishOpen(false)} returnFocusElement={publishReturnFocusElement} />}
   </main>;
 }
 
