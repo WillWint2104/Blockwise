@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { ImageAttachmentControl } from "./image-attachment-control";
-import type { LessonOutcomesPresentation } from "./lesson-document";
+import type { LessonOutcomesPresentation, LessonOutcomesSection } from "./lesson-document";
 import { normalizeOptionalHttpsUrl, type PreparedImageUpload } from "./media-authoring";
 
 type OutcomeLink = NonNullable<LessonOutcomesPresentation["syllabusLinks"]>[number];
@@ -125,17 +125,36 @@ function OutcomeLinkEditor({
 }
 
 export type OutcomesSectionInspectorProps = {
+  /** Canonical schema 1.2 section. When supplied, it takes precedence over `presentation`. */
+  section?: LessonOutcomesSection;
+  onSectionChange?: (section: LessonOutcomesSection) => void;
   outcomes: string[];
   presentation?: LessonOutcomesPresentation;
   onOutcomesChange: (outcomes: string[]) => void;
   onOutcomeStructureChange: (outcomes: string[], presentation: LessonOutcomesPresentation) => void;
-  onPresentationChange: (presentation: LessonOutcomesPresentation) => void;
+  onPresentationChange?: (presentation: LessonOutcomesPresentation) => void;
   onAttachImage: (upload: PreparedImageUpload) => void | string | Promise<void | string>;
   onRemoveImage: () => void;
   onClose: () => void;
 };
 
+export function updateOutcomesSectionPresentation(
+  section: LessonOutcomesSection,
+  patch: Partial<LessonOutcomesPresentation>,
+): LessonOutcomesSection {
+  return {
+    ...section,
+    presentation: {
+      ...section.presentation,
+      ...patch,
+      variant: section.presentation.variant,
+    },
+  };
+}
+
 export function OutcomesSectionInspector({
+  section,
+  onSectionChange,
   outcomes,
   presentation: presentationValue,
   onOutcomesChange,
@@ -145,7 +164,7 @@ export function OutcomesSectionInspector({
   onRemoveImage,
   onClose,
 }: OutcomesSectionInspectorProps) {
-  const presentation = resolvePresentation(presentationValue);
+  const presentation = resolvePresentation(section?.presentation ?? presentationValue);
   const links = presentation.syllabusLinks ?? [];
   const effectivePageSize = presentation.mode === "single"
     ? 1
@@ -155,7 +174,11 @@ export function OutcomesSectionInspector({
   const pageCount = Math.max(1, Math.ceil(outcomes.length / effectivePageSize));
 
   const updatePresentation = (patch: Partial<LessonOutcomesPresentation>) => {
-    onPresentationChange({ ...presentation, ...patch });
+    if (section && onSectionChange) {
+      onSectionChange(updateOutcomesSectionPresentation(section, patch));
+      return;
+    }
+    onPresentationChange?.({ ...presentation, ...patch });
   };
 
   const linkForOutcome = (outcomeIndex: number): OutcomeLink => links.find(
@@ -170,7 +193,7 @@ export function OutcomesSectionInspector({
   };
 
   const removeOutcome = (outcomeIndex: number) => {
-    const next = removeOutcomeAndReindexLinks(outcomes, presentation, outcomeIndex);
+    const next = removeOutcomeAndReindexLinks(outcomes, section?.presentation ?? presentation, outcomeIndex);
     if (next.outcomes === outcomes) return;
     onOutcomeStructureChange(next.outcomes, next.presentation);
   };
@@ -181,6 +204,19 @@ export function OutcomesSectionInspector({
       <button type="button" onClick={onClose} aria-label="Close learning outcomes settings">x</button>
     </div>
     <div className="panel-body section-inspector-body">
+      {section && <section className="section-setting-group section-copy-setting-group" aria-labelledby={`outcomes-copy-${section.id}`}>
+        <div className="section-setting-heading">
+          <span><strong id={`outcomes-copy-${section.id}`}>Section copy</strong><small>Set the learner-facing heading for this page.</small></span>
+        </div>
+        <label className="section-setting-field">
+          <span>Section title</span>
+          <input
+            value={section.title}
+            onChange={(event) => onSectionChange?.({ ...section, title: event.target.value })}
+          />
+        </label>
+      </section>}
+
       <section className="section-setting-group" aria-labelledby="outcomes-pacing-heading">
         <div className="section-setting-heading">
           <span><strong id="outcomes-pacing-heading">Pacing</strong><small>{outcomes.length} outcomes · {pageCount} {pageCount === 1 ? "page" : "pages"}</small></span>

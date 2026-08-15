@@ -12,7 +12,8 @@
   color: var(--lesson-muted);
 }
 
-.lesson-theme .content-block h2 {
+.lesson-theme .content-block h2,
+.lesson-theme .content-block h3 {
   color: var(--lesson-text);
   font-family: var(--lesson-heading-font);
 }

@@ -9,6 +9,7 @@ import {
   type HeroCoverOverlay,
   type LessonHeroCover,
   type LessonHeroPresentation,
+  type LessonTitleSection,
 } from "./lesson-document";
 import { ImageAttachmentControl } from "./image-attachment-control";
 import { isEmbeddedImageSource } from "./image-source";
@@ -34,19 +35,42 @@ const OVERLAY_LABELS: Record<HeroCoverOverlay, string> = {
 };
 
 export type TitlePageInspectorProps = {
-  title: string;
+  /** Canonical schema 1.2 title section. When supplied, it takes precedence over primitive props. */
+  section?: LessonTitleSection;
+  onSectionChange?: (section: LessonTitleSection) => void;
+  /** Legacy fixed-page props retained while older integrations migrate to `section`. */
+  title?: string;
   heroCover?: LessonHeroCover;
   heroPresentation?: LessonHeroPresentation;
-  onTitleChange: (title: string) => void;
-  onHeroCoverChange: (heroCover: LessonHeroCover | undefined) => void;
-  onAttachImage: (upload: PreparedImageUpload) => void | string | Promise<void | string>;
-  onHeroPresentationChange: (presentation: LessonHeroPresentation) => void;
+  onTitleChange?: (title: string) => void;
+  onHeroCoverChange?: (heroCover: LessonHeroCover | undefined) => void;
+  onAttachImage?: (upload: PreparedImageUpload) => void | string | Promise<void | string>;
+  onHeroPresentationChange?: (presentation: LessonHeroPresentation) => void;
   onClose: () => void;
 };
 
+type TitleSectionPresentationPatch = Partial<Omit<LessonTitleSection["presentation"], "variant">>;
+
+export function updateTitleSectionPresentation(
+  section: LessonTitleSection,
+  patch: TitleSectionPresentationPatch,
+): LessonTitleSection {
+  const presentation = {
+    ...section.presentation,
+    ...patch,
+    variant: section.presentation.variant,
+  };
+  if (Object.prototype.hasOwnProperty.call(patch, "cover") && !patch.cover) {
+    delete presentation.cover;
+  }
+  return { ...section, presentation };
+}
+
 export function TitlePageInspector({
-  title,
-  heroCover,
+  section,
+  onSectionChange,
+  title: legacyTitle,
+  heroCover: legacyHeroCover,
   heroPresentation,
   onTitleChange,
   onHeroCoverChange,
@@ -54,13 +78,15 @@ export function TitlePageInspector({
   onHeroPresentationChange,
   onClose,
 }: TitlePageInspectorProps) {
+  const title = section?.title ?? legacyTitle ?? "";
+  const heroCover = section ? section.presentation.cover : legacyHeroCover;
   const errorId = useId();
   const [imageUrl, setImageUrl] = useState(isEmbeddedImageSource(heroCover?.url) ? "" : heroCover?.url ?? "");
   const [focalPosition, setFocalPosition] = useState<HeroCoverFocalPosition>(
     heroCover?.focalPosition ?? "center",
   );
   const [imageError, setImageError] = useState<string | null>(null);
-  const presentation = resolveLessonHeroPresentation(heroPresentation, heroCover);
+  const presentation = resolveLessonHeroPresentation(section?.presentation ?? heroPresentation, heroCover);
 
   const applyImage = () => {
     const normalized = normalizeOptionalHttpsUrl(imageUrl);
@@ -71,7 +97,7 @@ export function TitlePageInspector({
 
     setImageUrl(normalized.url);
     setImageError(null);
-    onHeroCoverChange({
+    changeHeroCover({
       url: normalized.url,
       focalPosition,
       fileName: undefined,
@@ -82,13 +108,29 @@ export function TitlePageInspector({
     setImageUrl("");
     setFocalPosition("center");
     setImageError(null);
-    onHeroCoverChange(undefined);
+    changeHeroCover(undefined);
+  };
+
+  const changeTitle = (nextTitle: string) => {
+    if (section && onSectionChange) {
+      onSectionChange({ ...section, title: nextTitle });
+      return;
+    }
+    onTitleChange?.(nextTitle);
+  };
+
+  const changeHeroCover = (nextCover: LessonHeroCover | undefined) => {
+    if (section && onSectionChange) {
+      onSectionChange(updateTitleSectionPresentation(section, { cover: nextCover }));
+      return;
+    }
+    onHeroCoverChange?.(nextCover);
   };
 
   const changeFocalPosition = (nextPosition: HeroCoverFocalPosition) => {
     setFocalPosition(nextPosition);
     if (heroCover) {
-      onHeroCoverChange({
+      changeHeroCover({
         ...heroCover,
         focalPosition: nextPosition,
       });
@@ -96,7 +138,11 @@ export function TitlePageInspector({
   };
 
   const changePresentation = (patch: Partial<LessonHeroPresentation>) => {
-    onHeroPresentationChange({ ...presentation, ...patch });
+    if (section && onSectionChange) {
+      onSectionChange(updateTitleSectionPresentation(section, patch));
+      return;
+    }
+    onHeroPresentationChange?.({ ...presentation, ...patch });
   };
 
   return (
@@ -116,7 +162,7 @@ export function TitlePageInspector({
             <span>Lesson title</span>
             <input
               value={title}
-              onChange={(event) => onTitleChange(event.target.value)}
+              onChange={(event) => changeTitle(event.target.value)}
             />
           </label>
         </section>
@@ -131,7 +177,9 @@ export function TitlePageInspector({
             currentSource={heroCover?.url}
             currentFileName={heroCover?.fileName}
             onAttach={async (upload) => {
-              const attachmentError = await onAttachImage(upload);
+              const attachmentError = onAttachImage
+                ? await onAttachImage(upload)
+                : "Image uploads are unavailable in this editor context.";
               if (!attachmentError) {
                 setImageUrl("");
                 setImageError(null);

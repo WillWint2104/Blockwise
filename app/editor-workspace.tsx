@@ -1,23 +1,50 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { MouseEvent } from "react";
 import { AiLessonPanel } from "./ai-lesson-panel";
 import { AuthoringContextDrawer, type AuthoringTool } from "./authoring-context-drawer";
 import { AuthoringToolRail } from "./authoring-tool-rail";
 import { BlockInspector } from "./block-settings-panel";
 import { createDefaultBlock } from "./block-registry";
-import { CourseOutline, LessonRail } from "./course-outline";
-import { CourseStructure } from "./course-structure";
 import { ContentSectionInspector } from "./content-section-settings-panel";
-import { LessonCanvas } from "./lesson-editor-canvas";
+import {
+  LessonCanvas,
+  findBlockPlacement,
+  removeBlockAndClearButtonTargets,
+  type BlockInsertionLocation,
+} from "./lesson-editor-canvas";
 import { LessonFileMenu } from "./lesson-file-menu";
 import { MAX_LESSON_EMBEDDED_IMAGE_SOURCE_CHARS, isEmbeddedImageSource } from "./image-source";
-import { TitlePageInspector } from "./title-page-settings-panel";
 import { OutcomesSectionInspector } from "./outcomes-section-settings-panel";
 import { PublishReadinessDialog } from "./publish-readiness-dialog";
-import type { AssetIntent, BlockKind, LessonBlock, LessonBrief, LessonContentPresentation, LessonDocument, LessonOutcomesPresentation } from "./lesson-document";
-import { resolveLessonOutcomesPresentation, starterLessonDocument, validateLessonDocument } from "./lesson-document";
+import { SimpleSectionInspector } from "./simple-section-settings-panel";
+import { TitlePageInspector } from "./title-page-settings-panel";
+import {
+  createDefaultLessonSection,
+  starterLessonDocument,
+  validateLessonDocument,
+  type AssetIntent,
+  type BlockKind,
+  type LessonBlock,
+  type LessonBrief,
+  type LessonDocument,
+  type LessonOutcomesPresentation,
+  type LessonSection,
+  type LessonTitleSection,
+} from "./lesson-document";
+import {
+  LESSON_SECTION_TYPES,
+  getAllowedBlockKinds,
+  isBlockKindAllowedInSection,
+  type LessonSectionType,
+} from "./lesson-section-registry";
+import {
+  addLessonSection,
+  assignBlockToSection,
+  removeLessonSection,
+  reorderLessonSection,
+} from "./lesson-section-state";
+import { LessonSectionsDrawer, type LessonSectionAuthoringCapabilities } from "./lesson-sections-drawer";
 import { applyLessonTheme, type LessonThemePresetId } from "./lesson-themes";
 import { applyImageUpload, type PreparedImageUpload } from "./media-authoring";
 import { useLessonDraft } from "./use-lesson-draft";
@@ -25,13 +52,25 @@ import { WidgetTray } from "./adaptive-widget-tray";
 
 type AuthoringSelection =
   | { kind: "block"; blockId: string }
-  | { kind: "section"; sectionType: "hero" | "outcomes" | "content" };
+  | { kind: "section"; sectionId: string };
+
+function titleSection(document: LessonDocument): LessonTitleSection | undefined {
+  return document.sections.find((section): section is LessonTitleSection => section.type === "title");
+}
 
 export function countLessonEmbeddedImageSourceChars(document: LessonDocument): number {
+  const sectionChars = document.sections.reduce((total, section) => {
+    if (section.type === "title" && isEmbeddedImageSource(section.presentation.cover?.url)) {
+      return total + section.presentation.cover.url.length;
+    }
+    if (section.type === "outcomes" && isEmbeddedImageSource(section.presentation.image?.url)) {
+      return total + section.presentation.image.url.length;
+    }
+    return total;
+  }, 0);
   return document.assets.reduce(
     (total, asset) => total + (asset.kind === "image" && isEmbeddedImageSource(asset.url) ? asset.url.length : 0),
-    (isEmbeddedImageSource(document.heroCover?.url) ? document.heroCover.url.length : 0)
-      + (isEmbeddedImageSource(document.outcomesPresentation?.image?.url) ? document.outcomesPresentation.image.url.length : 0),
+    sectionChars,
   );
 }
 
@@ -65,6 +104,26 @@ const placeholderAsset = (block: Extract<LessonBlock, { kind: "image" | "video" 
   transcript: "",
 };
 
+function nextSectionId(document: LessonDocument, type: LessonSectionType): string {
+  const base = `section-${type}`;
+  let suffix = 1;
+  let candidate = base;
+  while (document.sections.some((section) => section.id === candidate)) {
+    suffix += 1;
+    candidate = `${base}-${suffix}`;
+  }
+  return candidate;
+}
+
+function scrollAuthorSectionIntoView(sectionId: string) {
+  if (typeof requestAnimationFrame !== "function") return;
+  requestAnimationFrame(() => {
+    const target = Array.from(document.querySelectorAll<HTMLElement>("[data-section-id]"))
+      .find((element) => element.dataset.sectionId === sectionId);
+    target?.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+}
+
 export function EditorWorkspace() {
   const {
     document: lessonDocument,
@@ -82,18 +141,17 @@ export function EditorWorkspace() {
     blockId: starterLessonDocument.blocks[0].id,
   });
   const [mode, setMode] = useState<"build" | "preview">("build");
-  const [outlineOpen, setOutlineOpen] = useState(false);
-  const [outlinePinned, setOutlinePinned] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(true);
-  const [structureOpen, setStructureOpen] = useState(false);
-  const [currentLesson, setCurrentLesson] = useState(3);
   const [aiOpen, setAiOpen] = useState(false);
   const [publishOpen, setPublishOpen] = useState(false);
   const [publishReturnFocusElement, setPublishReturnFocusElement] = useState<HTMLElement | null>(null);
   const [activeTool, setActiveTool] = useState<AuthoringTool | null>(null);
-  const insertionCursor = useRef<number | null>(null);
+  const [insertionCursor, setInsertionCursor] = useState<BlockInsertionLocation | null>(null);
   const shareButtonRef = useRef<HTMLButtonElement>(null);
   const activeBlockId = selection.kind === "block" ? selection.blockId : undefined;
+  const selectedSection = selection.kind === "section"
+    ? lessonDocument.sections.find((section) => section.id === selection.sectionId)
+    : undefined;
   const currentBlock = activeBlockId
     ? lessonDocument.blocks.find((block) => block.id === activeBlockId)
     : undefined;
@@ -101,19 +159,39 @@ export function EditorWorkspace() {
     ? lessonDocument.assets.find((asset) => asset.id === currentBlock.assetId)
     : undefined;
   const validation = validateLessonDocument(lessonDocument);
-  const heroCoverSignature = !lessonDocument.heroCover
+  const canonicalTitleSection = titleSection(lessonDocument);
+  const titleCoverSignature = !canonicalTitleSection?.presentation.cover
     ? "none"
-    : isEmbeddedImageSource(lessonDocument.heroCover.url)
-      ? `embedded:${lessonDocument.heroCover.fileName ?? "image"}:${lessonDocument.heroCover.url.length}`
-      : lessonDocument.heroCover.url;
+    : isEmbeddedImageSource(canonicalTitleSection.presentation.cover.url)
+      ? `embedded:${canonicalTitleSection.presentation.cover.fileName ?? "image"}:${canonicalTitleSection.presentation.cover.url.length}`
+      : canonicalTitleSection.presentation.cover.url;
+
+  const fallbackBlockSection = () => lessonDocument.sections.find((section) =>
+    section.type === "content" || section.type === "practice" || section.type === "recap");
+  const blockLibrarySection = lessonDocument.sections.find(
+    (section) => section.id === insertionCursor?.sectionId,
+  ) ?? fallbackBlockSection();
+  const allowedBlockKinds = blockLibrarySection
+    ? getAllowedBlockKinds(blockLibrarySection.type)
+    : [];
 
   const prepareInsertionAfterSelection = () => {
-    if (selection.kind === "section") {
-      insertionCursor.current = selection.sectionType === "content" ? lessonDocument.blocks.length : 0;
-      return;
+    if (selection.kind === "block") {
+      const placement = findBlockPlacement(lessonDocument, selection.blockId);
+      if (placement) {
+        setInsertionCursor({ sectionId: placement.section.id, index: placement.blockIndex + 1 });
+        return;
+      }
     }
-    const selectedIndex = lessonDocument.blocks.findIndex((block) => block.id === selection.blockId);
-    insertionCursor.current = selectedIndex >= 0 ? selectedIndex + 1 : lessonDocument.blocks.length;
+    if (selection.kind === "section") {
+      const section = lessonDocument.sections.find((candidate) => candidate.id === selection.sectionId);
+      if (section && (section.type === "content" || section.type === "practice" || section.type === "recap")) {
+        setInsertionCursor({ sectionId: section.id, index: section.blockIds.length });
+        return;
+      }
+    }
+    const fallback = fallbackBlockSection();
+    setInsertionCursor(fallback ? { sectionId: fallback.id, index: fallback.blockIds.length } : null);
   };
 
   useEffect(() => {
@@ -133,132 +211,129 @@ export function EditorWorkspace() {
       }
       const target = event.target as HTMLElement;
       if (target.matches("input, textarea, select, [contenteditable='true']")) return;
-      if (key === "o" && mode === "build") setOutlineOpen((value) => !value);
+      if (key === "o" && mode === "build") setActiveTool((value) => value === "pages" ? null : "pages");
       if ((event.key === "/" || (modifier && key === "k")) && mode === "build") {
         event.preventDefault();
         prepareInsertionAfterSelection();
-        setStructureOpen(false);
         setActiveTool("blocks");
       }
-      if (event.key === "Escape") setOutlineOpen(false);
+      if (event.key === "Escape") setActiveTool(null);
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   });
 
-  const selectLesson = (index: number) => {
-    setCurrentLesson(index);
-    setStructureOpen(false);
-    if (!outlinePinned) setOutlineOpen(false);
-  };
-
   const selectBlock = (blockId: string) => {
     setSelection({ kind: "block", blockId });
     setSettingsOpen(true);
     setActiveTool(null);
-    if (!outlinePinned) setOutlineOpen(false);
   };
 
-  const selectSection = (sectionType: "hero" | "outcomes" | "content") => {
-    setSelection({ kind: "section", sectionType });
+  const selectSection = (sectionId: string) => {
+    setSelection({ kind: "section", sectionId });
     setSettingsOpen(true);
     setActiveTool(null);
-    if (!outlinePinned) setOutlineOpen(false);
+    scrollAuthorSectionIntoView(sectionId);
   };
 
-  const replaceBlocks = (blocks: LessonBlock[]) => commitLesson({ ...lessonDocument, blocks });
   const updateBlock = (updatedBlock: LessonBlock, historyGroup?: string) => commitLesson({
     ...lessonDocument,
     blocks: lessonDocument.blocks.map((block) => block.id === updatedBlock.id ? updatedBlock : block),
   }, historyGroup ? `block:${updatedBlock.id}:${historyGroup}` : undefined);
+
   const updateAsset = (updatedAsset: AssetIntent, historyGroup?: string) => commitLesson({
     ...lessonDocument,
     assets: lessonDocument.assets.map((asset) => asset.id === updatedAsset.id ? updatedAsset : asset),
   }, historyGroup ? `asset:${updatedAsset.id}:${historyGroup}` : undefined);
+
+  const updateSection = (updatedSection: LessonSection, historyGroup = "content") => {
+    commitLesson({
+      ...lessonDocument,
+      ...(updatedSection.type === "title" ? { title: updatedSection.title } : {}),
+      sections: lessonDocument.sections.map((section) => section.id === updatedSection.id ? updatedSection : section),
+    }, `section:${updatedSection.id}:${historyGroup}`);
+  };
+
   const saveBrief = (brief: LessonBrief) => commitLesson({ ...lessonDocument, brief });
 
   const importDocument = (document: LessonDocument) => {
     commitLesson(document);
     setSelection(document.blocks[0]
       ? { kind: "block", blockId: document.blocks[0].id }
-      : { kind: "section", sectionType: "hero" });
+      : { kind: "section", sectionId: document.sections[0]?.id ?? "section-title" });
     setMode("build");
     setSettingsOpen(true);
-    setStructureOpen(false);
-    setOutlineOpen(false);
-    setOutlinePinned(false);
     setActiveTool(null);
     setAiOpen(false);
   };
 
   const toggleTool = (tool: AuthoringTool) => {
-    if (activeTool === tool) { setActiveTool(null); return; }
-    setStructureOpen(false);
+    if (activeTool === tool) {
+      setActiveTool(null);
+      return;
+    }
     if (tool === "blocks") prepareInsertionAfterSelection();
     setActiveTool(tool);
   };
 
-  const openBlockLibrary = (insertIndex: number) => {
-    insertionCursor.current = insertIndex;
-    setStructureOpen(false);
+  const openBlockLibrary = (location: BlockInsertionLocation) => {
+    setInsertionCursor(location);
     setActiveTool("blocks");
   };
 
-  const insertBlock = (kind: BlockKind) => {
-    const block = createDefaultBlock(kind);
-    const selectedIndex = lessonDocument.blocks.findIndex((item) => item.id === activeBlockId);
-    const fallbackIndex = selectedIndex >= 0 ? selectedIndex + 1 : lessonDocument.blocks.length;
-    const index = Math.max(0, Math.min(insertionCursor.current ?? fallbackIndex, lessonDocument.blocks.length));
-    insertionCursor.current = index + 1;
-    const assets = block.kind === "image" || block.kind === "video" ? [...lessonDocument.assets, placeholderAsset(block)] : lessonDocument.assets;
-    commitLesson({ ...lessonDocument, assets, blocks: [...lessonDocument.blocks.slice(0, index), block, ...lessonDocument.blocks.slice(index)] });
-    setSelection({ kind: "block", blockId: block.id });
+  const insertBlocks = (kinds: readonly BlockKind[]) => {
+    const fallback = fallbackBlockSection();
+    let location = insertionCursor ?? (fallback ? { sectionId: fallback.id, index: fallback.blockIds.length } : null);
+    if (!location) return;
+    let nextDocument = lessonDocument;
+    let lastBlock: LessonBlock | undefined;
+
+    kinds.forEach((kind) => {
+      const insertion = location;
+      if (!insertion) return;
+      const target = nextDocument.sections.find((section) => section.id === insertion.sectionId);
+      if (!target || !isBlockKindAllowedInSection(target.type, kind)) return;
+      const block = createDefaultBlock(kind);
+      const assets = block.kind === "image" || block.kind === "video"
+        ? [...nextDocument.assets, placeholderAsset(block)]
+        : nextDocument.assets;
+      nextDocument = assignBlockToSection(
+        { ...nextDocument, assets, blocks: [...nextDocument.blocks, block] },
+        block.id,
+        target.id,
+        Math.max(0, Math.min(insertion.index, target.blockIds.length)),
+      );
+      location = { sectionId: target.id, index: insertion.index + 1 };
+      lastBlock = block;
+    });
+
+    if (!lastBlock) return;
+    setInsertionCursor(location);
+    commitLesson(nextDocument);
+    setSelection({ kind: "block", blockId: lastBlock.id });
     setSettingsOpen(true);
   };
+
+  const insertBlock = (kind: BlockKind) => insertBlocks([kind]);
 
   const changeTheme = (presetId: LessonThemePresetId) => {
     commitLesson(applyLessonTheme(lessonDocument, presetId));
   };
 
-  const changeTitle = (title: string) => {
-    commitLesson({ ...lessonDocument, title }, "lesson:title");
-  };
-
-  const changeHeroCover = (heroCover: LessonDocument["heroCover"]) => {
-    const nextDocument = { ...lessonDocument };
-    if (heroCover) nextDocument.heroCover = { ...heroCover };
-    else delete nextDocument.heroCover;
-    commitLesson(nextDocument, "lesson:hero-cover");
-  };
-
-  const changeHeroPresentation = (heroPresentation: NonNullable<LessonDocument["heroPresentation"]>) => {
-    commitLesson({ ...lessonDocument, heroPresentation: { ...heroPresentation } }, "lesson:hero-presentation");
-  };
-
   const changeOutcomes = (outcomes: string[]) => {
+    commitLesson({ ...lessonDocument, brief: { ...lessonDocument.brief, outcomes } }, "lesson:outcomes");
+  };
+
+  const changeOutcomeStructure = (outcomes: string[], presentation: LessonOutcomesPresentation) => {
+    const section = lessonDocument.sections.find((candidate) => candidate.type === "outcomes");
+    if (!section) return;
     commitLesson({
       ...lessonDocument,
       brief: { ...lessonDocument.brief, outcomes },
-    }, "lesson:outcomes");
-  };
-
-  const changeOutcomesPresentation = (outcomesPresentation: LessonOutcomesPresentation) => {
-    commitLesson({ ...lessonDocument, outcomesPresentation }, "lesson:outcomes-presentation");
-  };
-
-  const changeOutcomeStructure = (
-    outcomes: string[],
-    outcomesPresentation: LessonOutcomesPresentation,
-  ) => {
-    commitLesson({
-      ...lessonDocument,
-      brief: { ...lessonDocument.brief, outcomes },
-      outcomesPresentation,
+      sections: lessonDocument.sections.map((candidate) => candidate.id === section.id
+        ? { ...section, presentation: { ...section.presentation, ...presentation, variant: "outcome-overview" } }
+        : candidate),
     }, "lesson:outcome-structure");
-  };
-
-  const changeContentPresentation = (contentPresentation: LessonContentPresentation) => {
-    commitLesson({ ...lessonDocument, contentPresentation }, "lesson:content-presentation");
   };
 
   const attachSelectedImage = (upload: PreparedImageUpload): void | string => {
@@ -275,56 +350,149 @@ export function EditorWorkspace() {
 
   const removeSelectedImage = () => {
     if (!currentBlock || currentBlock.kind !== "image" || !currentAsset) return;
-    updateAsset({
-      ...currentAsset,
-      status: "placeholder",
-      url: undefined,
-      fileName: undefined,
-    }, "source");
+    updateAsset({ ...currentAsset, status: "placeholder", url: undefined, fileName: undefined }, "source");
   };
 
   const attachHeroImage = (upload: PreparedImageUpload): void | string => {
-    if (!lessonImageReplacementFitsBudget(lessonDocument, lessonDocument.heroCover?.url, upload.url)) {
+    const section = titleSection(lessonDocument);
+    if (!section) return "Add a title page before attaching a cover image.";
+    const currentCover = section.presentation.cover;
+    if (!lessonImageReplacementFitsBudget(lessonDocument, currentCover?.url, upload.url)) {
       return "This image would exceed the lesson's portable-image budget. Remove another uploaded image or choose a smaller file.";
     }
-    changeHeroCover({
-      url: upload.url,
-      fileName: upload.fileName,
-      focalPosition: lessonDocument.heroCover?.focalPosition ?? "center",
-    });
+    updateSection({
+      ...section,
+      presentation: {
+        ...section.presentation,
+        cover: {
+          url: upload.url,
+          fileName: upload.fileName,
+          focalPosition: currentCover?.focalPosition ?? "center",
+        },
+      },
+    }, "cover");
   };
 
-  const removeHeroImage = () => changeHeroCover(undefined);
+  const removeHeroImage = () => {
+    const section = titleSection(lessonDocument);
+    if (!section) return;
+    const presentation = { ...section.presentation };
+    delete presentation.cover;
+    updateSection({ ...section, presentation }, "cover");
+  };
 
   const attachOutcomesImage = (upload: PreparedImageUpload): void | string => {
-    const currentPresentation = resolveLessonOutcomesPresentation(lessonDocument.outcomesPresentation);
-    if (!lessonImageReplacementFitsBudget(lessonDocument, currentPresentation.image?.url, upload.url)) {
+    const section = lessonDocument.sections.find((candidate) => candidate.type === "outcomes");
+    if (!section) return "Add a learning outcomes page before attaching an image.";
+    const currentImage = section.presentation.image;
+    if (!lessonImageReplacementFitsBudget(lessonDocument, currentImage?.url, upload.url)) {
       return "This image would exceed the lesson's portable-image budget. Remove another uploaded image or choose a smaller file.";
     }
-    changeOutcomesPresentation({
-      ...currentPresentation,
-      image: {
-        url: upload.url,
-        fileName: upload.fileName,
-        altText: currentPresentation.image?.altText ?? "",
-        placement: currentPresentation.image?.placement ?? "right",
+    updateSection({
+      ...section,
+      presentation: {
+        ...section.presentation,
+        image: {
+          url: upload.url,
+          fileName: upload.fileName,
+          altText: currentImage?.altText ?? "",
+          placement: currentImage?.placement ?? "right",
+        },
       },
-    });
+    }, "image");
   };
 
   const removeOutcomesImage = () => {
-    const currentPresentation = resolveLessonOutcomesPresentation(lessonDocument.outcomesPresentation);
-    const nextPresentation = { ...currentPresentation };
-    delete nextPresentation.image;
-    changeOutcomesPresentation(nextPresentation);
+    const section = lessonDocument.sections.find((candidate) => candidate.type === "outcomes");
+    if (!section) return;
+    const presentation = { ...section.presentation };
+    delete presentation.image;
+    updateSection({ ...section, presentation }, "image");
   };
 
-  const handleWorkspaceClick = (event: MouseEvent<HTMLElement>) => {
-    const link = (event.target as HTMLElement).closest<HTMLAnchorElement>('a[href="#course-structure"]');
-    if (!link) return;
-    event.preventDefault();
+  const addableSectionTypes = LESSON_SECTION_TYPES.filter((type) => {
+    if (type === "title" || type === "outcomes" || type === "completion") {
+      return !lessonDocument.sections.some((section) => section.type === type);
+    }
+    return true;
+  });
+
+  const getSectionCapabilities = (section: LessonSection, index: number): LessonSectionAuthoringCapabilities => {
+    const contentCount = lessonDocument.sections.filter((candidate) => candidate.type === "content").length;
+    const pinned = section.type === "title" || section.type === "outcomes" || section.type === "completion";
+    const next = lessonDocument.sections[index + 1];
+    return {
+      canRename: true,
+      canMoveUp: !pinned && index > 2,
+      canMoveDown: !pinned && index < lessonDocument.sections.length - 1 && next?.type !== "completion",
+      canDelete: section.type !== "title"
+        && section.type !== "outcomes"
+        && !(section.type === "content" && contentCount <= 1),
+    };
+  };
+
+  const addSection = (type: LessonSectionType, afterSectionId?: string) => {
+    const id = nextSectionId(lessonDocument, type);
+    const section = createDefaultLessonSection(type, id);
+    if (type === "transition") section.body = "Introduce the next phase of learning.";
+    if (type === "completion") section.body = "Review what you achieved and choose your next step.";
+    let index = afterSectionId
+      ? lessonDocument.sections.findIndex((candidate) => candidate.id === afterSectionId) + 1
+      : lessonDocument.sections.length;
+    if (type === "title") index = 0;
+    else if (type === "outcomes") index = Math.min(1, lessonDocument.sections.length);
+    else if (type === "completion") index = lessonDocument.sections.length;
+    else {
+      const completionIndex = lessonDocument.sections.findIndex((candidate) => candidate.type === "completion");
+      if (completionIndex >= 0) index = Math.min(index, completionIndex);
+      index = Math.max(2, index);
+    }
+    commitLesson(addLessonSection(lessonDocument, section, index));
+    setSelection({ kind: "section", sectionId: id });
+    setSettingsOpen(true);
     setActiveTool(null);
-    setStructureOpen(true);
+    scrollAuthorSectionIntoView(id);
+  };
+
+  const renameSection = (sectionId: string, title: string) => {
+    const section = lessonDocument.sections.find((candidate) => candidate.id === sectionId);
+    if (!section) return;
+    updateSection({ ...section, title }, "title");
+  };
+
+  const moveSection = (sectionId: string, direction: "up" | "down") => {
+    const index = lessonDocument.sections.findIndex((section) => section.id === sectionId);
+    if (index < 0) return;
+    const capabilities = getSectionCapabilities(lessonDocument.sections[index], index);
+    if ((direction === "up" && !capabilities.canMoveUp) || (direction === "down" && !capabilities.canMoveDown)) return;
+    commitLesson(reorderLessonSection(lessonDocument, sectionId, index + (direction === "up" ? -1 : 1)));
+  };
+
+  const deleteSection = (sectionId: string) => {
+    const index = lessonDocument.sections.findIndex((section) => section.id === sectionId);
+    if (index < 0 || !getSectionCapabilities(lessonDocument.sections[index], index).canDelete) return;
+    const removedSection = lessonDocument.sections[index];
+    const removedBlockIds = new Set(removedSection.blockIds);
+    const removedAssetIds = new Set(lessonDocument.blocks.flatMap((block) =>
+      removedBlockIds.has(block.id) && (block.kind === "image" || block.kind === "video")
+        ? [block.assetId]
+        : []));
+    const nextBlocks = removedSection.blockIds.reduce(
+      (current, blockId) => removeBlockAndClearButtonTargets(current, blockId),
+      lessonDocument.blocks,
+    );
+    const retainedAssetIds = new Set(nextBlocks.flatMap((block) =>
+      block.kind === "image" || block.kind === "video" ? [block.assetId] : []));
+    const nextAssets = lessonDocument.assets.filter((asset) =>
+      !removedAssetIds.has(asset.id) || retainedAssetIds.has(asset.id));
+    const nextDocument = removeLessonSection({
+      ...lessonDocument,
+      assets: nextAssets,
+      blocks: nextBlocks,
+    }, sectionId);
+    commitLesson(nextDocument);
+    const nextSection = nextDocument.sections[Math.min(index, nextDocument.sections.length - 1)];
+    if (nextSection) setSelection({ kind: "section", sectionId: nextSection.id });
   };
 
   const saveLabel = saveState === "restoring"
@@ -342,60 +510,95 @@ export function EditorWorkspace() {
     setPublishOpen(true);
   };
 
-  return <main className="app-shell" onClick={handleWorkspaceClick}>
+  return <main className="app-shell">
     <header className="topbar">
       <div className="brand-mark">B</div>
       <div className="course-identity"><span className="eyebrow">BLOCKWISE LESSON</span><strong>{lessonDocument.title}</strong><span className={`save-state ${saveState}`} title={saveTitle}><i /> {saveLabel}</span></div>
       <div className="top-actions">
-        <span className={validation.ok ? "schema-state" : "schema-state needs-review"} title={validation.ok ? "This lesson conforms to the current Blockwise document contract" : "This draft needs attention before publishing"}>{validation.ok ? `\u2713 Schema ${lessonDocument.schemaVersion}` : "! Needs review"}</span>
-        <button className="ai-launch" onClick={() => { setActiveTool(null); setAiOpen(true); }}><span aria-hidden="true">{"\u2726"}</span> AI lesson</button>
+        <span className={validation.ok ? "schema-state" : "schema-state needs-review"} title={validation.ok ? "This lesson conforms to the current Blockwise document contract" : "This draft needs attention before publishing"}>{validation.ok ? `✓ Schema ${lessonDocument.schemaVersion}` : "! Needs review"}</span>
+        <button className="ai-launch" onClick={() => { setActiveTool(null); setAiOpen(true); }}><span aria-hidden="true">✦</span> AI lesson</button>
         <LessonFileMenu document={lessonDocument} recoveryNotice={recoveryNotice} onImport={importDocument} onRequestPublish={openPublish} />
-        <button className="icon-button" aria-label="Undo" title="Undo (Ctrl/Cmd+Z)" onClick={undo} disabled={!canUndo}>{"\u21b6"}</button><button className="icon-button" aria-label="Redo" title="Redo (Ctrl/Cmd+Shift+Z)" onClick={redo} disabled={!canRedo}>{"\u21b7"}</button>
-        <div className="mode-toggle"><button className={mode === "build" ? "active" : ""} onClick={() => { setMode("build"); setStructureOpen(false); }}>Build</button><button className={mode === "preview" ? "active" : ""} onClick={() => { setMode("preview"); setActiveTool(null); setOutlineOpen(false); setOutlinePinned(false); setStructureOpen(false); }}>Preview</button></div>
-        <button ref={shareButtonRef} className="share-button" aria-haspopup="dialog" aria-expanded={publishOpen} onClick={(event) => openPublish(event.currentTarget)}>Share</button><button className="avatar">WW</button>
+        <button className="icon-button" aria-label="Undo" title="Undo (Ctrl/Cmd+Z)" onClick={undo} disabled={!canUndo}>↶</button>
+        <button className="icon-button" aria-label="Redo" title="Redo (Ctrl/Cmd+Shift+Z)" onClick={redo} disabled={!canRedo}>↷</button>
+        <div className="mode-toggle"><button className={mode === "build" ? "active" : ""} onClick={() => setMode("build")}>Build</button><button className={mode === "preview" ? "active" : ""} onClick={() => { setMode("preview"); setActiveTool(null); }}>Preview</button></div>
+        <button ref={shareButtonRef} className="share-button" aria-haspopup="dialog" aria-expanded={publishOpen} onClick={(event) => openPublish(event.currentTarget)}>Share</button>
+        <button className="avatar" aria-label="Account profile">WW</button>
       </div>
     </header>
-    <div className={`workspace ${mode} ${settingsOpen && mode === "build" && !structureOpen ? "settings-visible" : ""} ${outlinePinned && outlineOpen ? "outline-pinned" : ""} ${structureOpen ? "structure-open" : ""}`}>
+    <div className={`workspace ${mode} ${settingsOpen && mode === "build" ? "settings-visible" : ""}`}>
       {mode === "build" && <AuthoringToolRail activeTool={activeTool} onSelect={toggleTool} />}
-      {mode === "build" && !structureOpen && <AuthoringContextDrawer activeTool={activeTool} theme={lessonDocument.theme} onThemeChange={changeTheme} onClose={() => setActiveTool(null)} onInsertBlock={insertBlock} onOpenAi={() => { setActiveTool(null); setAiOpen(true); }} />}
-      {structureOpen ? <CourseStructure onBack={() => setStructureOpen(false)} /> : <LessonCanvas title={lessonDocument.title} blocks={lessonDocument.blocks} assets={lessonDocument.assets} brief={lessonDocument.brief} theme={lessonDocument.theme} heroCover={lessonDocument.heroCover} heroPresentation={lessonDocument.heroPresentation} outcomesPresentation={lessonDocument.outcomesPresentation} contentPresentation={lessonDocument.contentPresentation} mode={mode} selectedBlockId={activeBlockId} selectedSection={selection.kind === "section" ? selection.sectionType : undefined} currentLesson={currentLesson} settingsOpen={settingsOpen} onSelectSection={selectSection} onAttachHeroImage={attachHeroImage} onRemoveHeroImage={removeHeroImage} onAttachSelectedImage={attachSelectedImage} onRemoveSelectedImage={removeSelectedImage} onSelectBlock={selectBlock} onSetBlocks={replaceBlocks} onSelectLesson={selectLesson} onOpenOutline={() => setOutlineOpen(true)} onOpenSettings={() => setSettingsOpen(true)} onOpenBlockLibrary={openBlockLibrary} />}
-      {mode === "build" && settingsOpen && !structureOpen && (selection.kind === "section"
-        ? selection.sectionType === "hero"
+      {mode === "build" && activeTool !== "pages" && <AuthoringContextDrawer
+        activeTool={activeTool}
+        theme={lessonDocument.theme}
+        allowedBlockKinds={allowedBlockKinds}
+        onThemeChange={changeTheme}
+        onClose={() => setActiveTool(null)}
+        onInsertBlock={insertBlock}
+        onInsertBlocks={insertBlocks}
+        onOpenAi={() => { setActiveTool(null); setAiOpen(true); }}
+      />}
+      {mode === "build" && activeTool === "pages" && <aside className="authoring-context-drawer authoring-context-sections"><div className="authoring-context-body"><LessonSectionsDrawer
+        sections={lessonDocument.sections}
+        selectedSectionId={selectedSection?.id}
+        addableSectionTypes={addableSectionTypes}
+        getCapabilities={getSectionCapabilities}
+        onSelect={selectSection}
+        onAdd={addSection}
+        onRename={renameSection}
+        onMove={moveSection}
+        onDelete={deleteSection}
+        onClose={() => setActiveTool(null)}
+      /></div></aside>}
+      <LessonCanvas
+        document={lessonDocument}
+        mode={mode}
+        selectedBlockId={activeBlockId}
+        selectedSectionId={selectedSection?.id}
+        settingsOpen={settingsOpen}
+        onSelectSection={selectSection}
+        onAttachHeroImage={attachHeroImage}
+        onRemoveHeroImage={removeHeroImage}
+        onAttachSelectedImage={attachSelectedImage}
+        onRemoveSelectedImage={removeSelectedImage}
+        onSelectBlock={selectBlock}
+        onSetDocument={commitLesson}
+        onOpenOutline={() => setActiveTool("pages")}
+        onOpenSettings={() => setSettingsOpen(true)}
+        onOpenBlockLibrary={openBlockLibrary}
+      />
+      {mode === "build" && settingsOpen && (selection.kind === "section"
+        ? selectedSection?.type === "title"
           ? <TitlePageInspector
-              key={heroCoverSignature + ":" + (lessonDocument.heroCover?.focalPosition ?? "center")}
-              title={lessonDocument.title}
-              heroCover={lessonDocument.heroCover}
-              heroPresentation={lessonDocument.heroPresentation}
-              onTitleChange={changeTitle}
-              onHeroCoverChange={changeHeroCover}
+              key={titleCoverSignature + ":" + (selectedSection.presentation.cover?.focalPosition ?? "center")}
+              section={selectedSection}
+              onSectionChange={(section) => updateSection(section)}
               onAttachImage={attachHeroImage}
-              onHeroPresentationChange={changeHeroPresentation}
               onClose={() => setSettingsOpen(false)}
             />
-          : selection.sectionType === "outcomes"
+          : selectedSection?.type === "outcomes"
             ? <OutcomesSectionInspector
+                section={selectedSection}
+                onSectionChange={(section) => updateSection(section)}
                 outcomes={lessonDocument.brief.outcomes}
-                presentation={lessonDocument.outcomesPresentation}
                 onOutcomesChange={changeOutcomes}
                 onOutcomeStructureChange={changeOutcomeStructure}
-                onPresentationChange={changeOutcomesPresentation}
                 onAttachImage={attachOutcomesImage}
                 onRemoveImage={removeOutcomesImage}
                 onClose={() => setSettingsOpen(false)}
               />
-            : <ContentSectionInspector
-                blockCount={lessonDocument.blocks.length}
-                presentation={lessonDocument.contentPresentation}
-                onPresentationChange={changeContentPresentation}
-                onClose={() => setSettingsOpen(false)}
-              />
+            : selectedSection?.type === "content" || selectedSection?.type === "practice" || selectedSection?.type === "recap"
+              ? <ContentSectionInspector
+                  section={selectedSection}
+                  onSectionChange={(section) => updateSection(section)}
+                  onClose={() => setSettingsOpen(false)}
+                />
+              : selectedSection?.type === "transition" || selectedSection?.type === "completion"
+                ? <SimpleSectionInspector section={selectedSection} onSectionChange={(section) => updateSection(section)} onClose={() => setSettingsOpen(false)} />
+                : null
         : <BlockInspector block={currentBlock} availableBlocks={lessonDocument.blocks} asset={currentAsset} onUpdate={updateBlock} onUpdateAsset={updateAsset} onAttachImage={attachSelectedImage} onRemoveImage={removeSelectedImage} onClose={() => setSettingsOpen(false)} />)}
-      {mode === "build" && !structureOpen && <CourseOutline currentLesson={currentLesson} onSelectLesson={selectLesson} open={outlineOpen} pinned={outlinePinned} onClose={() => { setOutlineOpen(false); setOutlinePinned(false); }} onTogglePin={() => setOutlinePinned((value) => !value)} onOpenStructure={() => { setStructureOpen(true); setActiveTool(null); setOutlineOpen(false); setOutlinePinned(false); }} />}
-      {mode === "build" && !structureOpen && <LessonRail currentLesson={currentLesson} open={outlineOpen} onToggle={() => setOutlineOpen((value) => !value)} />}
     </div>
     <WidgetTray widgets={lessonDocument.widgets} />
     {aiOpen && <AiLessonPanel open document={lessonDocument} onClose={() => setAiOpen(false)} onImport={importDocument} onSaveBrief={saveBrief} />}
     {publishOpen && <PublishReadinessDialog open document={lessonDocument} onClose={() => setPublishOpen(false)} returnFocusElement={publishReturnFocusElement} />}
   </main>;
 }
-

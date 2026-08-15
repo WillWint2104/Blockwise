@@ -7,6 +7,7 @@ import {
 } from "../app/lesson-html-export";
 import {
   BLOCK_SCHEMA_VERSION,
+  createDefaultLessonSection,
   starterLessonDocument,
   type ButtonBlock,
   type IframeBlock,
@@ -46,7 +47,22 @@ function completeLesson(): LessonDocument {
     fallbackUrl: "https://activity.example.com/gradient-accessible",
   };
   document.blocks.splice(4, 0, embed);
+  const contentSection = document.sections.find((section) => section.type === "content");
+  assert.ok(contentSection?.type === "content");
+  contentSection.blockIds.splice(4, 0, embed.id);
   return document;
+}
+
+function outcomesSection(document: LessonDocument) {
+  const section = document.sections.find((candidate) => candidate.type === "outcomes");
+  assert.ok(section?.type === "outcomes");
+  return section;
+}
+
+function contentSection(document: LessonDocument) {
+  const section = document.sections.find((candidate) => candidate.type === "content");
+  assert.ok(section?.type === "content");
+  return section;
 }
 
 test("creates deterministic standalone HTML for every current lesson surface", () => {
@@ -111,10 +127,106 @@ test("places title and outcomes outside the continuous block flow", () => {
   }
 });
 
+test("exports every persisted section in stored order with deterministic learner navigation", () => {
+  const document = completeLesson();
+  const title = document.sections.find((section) => section.type === "title");
+  const outcomes = outcomesSection(document);
+  const content = contentSection(document);
+  assert.ok(title?.type === "title");
+  title.title = "A visible persisted title";
+  content.title = "Explain the idea";
+  content.body = "Read the model before moving into practice.";
+  content.blockIds = ["block-gradient-video", "block-gradient-intro"];
+
+  const transition = createDefaultLessonSection("transition", "section-transition");
+  transition.title = "Now try it yourself";
+  transition.body = "Use the next examples to apply the gradient rule.";
+  const practice = createDefaultLessonSection("practice", "section-practice");
+  practice.title = "Guided gradient practice";
+  practice.body = "Use the graph and question together.";
+  const crossSectionButton: ButtonBlock = {
+    id: "button-cross-section-note",
+    kind: "button",
+    version: BLOCK_SCHEMA_VERSION,
+    variant: "action",
+    title: "Reveal the recap note",
+    body: "Highlight the key idea in the recap section.",
+    label: "Reveal recap note",
+    style: "secondary",
+    alignment: "left",
+    interactions: [{
+      id: "interaction-cross-section-note",
+      trigger: "click",
+      action: "toggle-note",
+      label: "Reveal recap note",
+      targetId: "block-key-idea",
+    }],
+  };
+  document.blocks.push(crossSectionButton);
+  practice.blockIds = [crossSectionButton.id, "block-gradient-embed", "block-gradient-rule", "block-gradient-check"];
+  const recap = createDefaultLessonSection("recap", "section-recap");
+  recap.title = "Gradient recap";
+  recap.body = "Keep the sign and subtraction order in mind.";
+  recap.blockIds = ["block-key-idea", "block-gradient-image"];
+  const completion = createDefaultLessonSection("completion", "section-completion");
+  completion.title = "Lesson complete";
+  completion.body = "You can now calculate and explain a gradient.";
+  document.sections = [title, outcomes, transition, practice, content, recap, completion];
+
+  const lessonExport = createLessonHtmlExport(document);
+  assert.deepEqual(lessonExport.warnings, []);
+  const expected = ["title", "outcomes", "transition", "practice", "content", "recap", "completion"];
+  let previousIndex = -1;
+  expected.forEach((type, index) => {
+    const sectionIndex = lessonExport.html.indexOf(`id="bw-section-${index + 1}"`);
+    assert.ok(sectionIndex > previousIndex, `${type} follows stored section order`);
+    const sectionTag = lessonExport.html.slice(sectionIndex, lessonExport.html.indexOf(">", sectionIndex) + 1);
+    assert.match(sectionTag, new RegExp(`data-section-type="${type}"`));
+    previousIndex = sectionIndex;
+  });
+  assert.match(lessonExport.html, /<h1 id="bw-section-1-title">A visible persisted title<\/h1>/);
+  assert.match(lessonExport.html, /href="#bw-section-2">Start lesson/);
+  assert.match(lessonExport.html, /class="lesson-transition-section"/);
+  assert.match(lessonExport.html, /class="lesson-content-section lesson-practice-section"/);
+  assert.match(lessonExport.html, /class="lesson-content-section lesson-recap-section"/);
+  assert.match(lessonExport.html, /class="lesson-completion-section"/);
+  assert.equal((lessonExport.html.match(/<a [^>]*data-section-nav-link/g) ?? []).length, 7);
+  assert.match(lessonExport.html, /data-section-progress max="7" value="1"/);
+  assert.match(lessonExport.html, /data-section-nav-toggle aria-expanded="true"/);
+  assert.match(lessonExport.html, /data-lesson-action="toggle-note" data-action-target="bw-block-2"/);
+  assert.ok(lessonExport.html.indexOf('id="bw-block-4"') < lessonExport.html.indexOf('id="bw-block-1"'), "blockIds control render order");
+  assert.doesNotMatch(lessonExport.html, /data-deck-page[^>]* hidden/);
+});
+
+test("omits invalid section membership safely and grants CSP sources only to rendered blocks", () => {
+  const document = completeLesson();
+  const content = contentSection(document);
+  const image = document.assets.find((asset) => asset.kind === "image");
+  assert.ok(image);
+  image.url = "https://unused.example.com/orphan.png";
+  image.status = "ready";
+  content.blockIds = content.blockIds.filter((blockId) => blockId !== "block-gradient-image" && blockId !== "block-gradient-video");
+  content.blockIds.push("block-gradient-intro", "missing-block");
+  const recap = createDefaultLessonSection("recap", "section-invalid-recap");
+  recap.title = "Invalid draft recap";
+  recap.body = "This draft is intentionally malformed.";
+  recap.blockIds = ["block-gradient-video"];
+  document.sections.push(recap);
+
+  const lessonExport = createLessonHtmlExport(document);
+  assert.ok(lessonExport.warnings.some((warning) => warning.includes("duplicate section block reference")));
+  assert.ok(lessonExport.warnings.some((warning) => warning.includes("missing or invalid")));
+  assert.ok(lessonExport.warnings.some((warning) => warning.includes("not allowed by its section")));
+  assert.ok(lessonExport.warnings.some((warning) => warning.includes("not assigned to a learner section")));
+  assert.equal((lessonExport.html.match(/id="bw-block-1"/g) ?? []).length, 1);
+  assert.doesNotMatch(lessonExport.html, /unused\.example\.com/);
+});
+
 test("exports outcomes imagery, syllabus references, and authored pacing", () => {
   const document = completeLesson();
   document.brief.outcomes.push("Connect gradient to a syllabus outcome.");
-  document.outcomesPresentation = {
+  outcomesSection(document).presentation = {
+    variant: "outcome-overview",
     mode: "single",
     itemsPerPage: 8,
     image: {
@@ -128,7 +240,7 @@ test("exports outcomes imagery, syllabus references, and authored pacing", () =>
       url: "https://curriculum.example.com/mathematics/outcome-1",
     }],
   };
-  document.contentPresentation = { mode: "chunked", itemsPerPage: 2, layout: "cards" };
+  contentSection(document).presentation = { variant: "editorial-flow", mode: "chunked", itemsPerPage: 2, layout: "cards" };
 
   const lessonExport = createLessonHtmlExport(document);
   assert.deepEqual(lessonExport.warnings, []);
@@ -140,9 +252,54 @@ test("exports outcomes imagery, syllabus references, and authored pacing", () =>
   assert.match(lessonExport.html, /data-deck-mode="single"/);
   assert.match(lessonExport.html, /Learning outcomes page 3 of 3/);
   assert.match(lessonExport.html, /data-content-layout="cards"/);
-  assert.match(lessonExport.html, /Lesson content page 4 of 4/);
+  assert.match(lessonExport.html, /Teaching content page 4 of 4/);
   assert.match(lessonExport.html, /aria-label="Learning outcomes pages" hidden/);
   assert.match(lessonExport.html, /img-src https:\/\/cdn\.example\.com https:\/\/images\.example\.com/);
+});
+
+test("ignores legacy top-level presentation fields after section migration", () => {
+  const document = completeLesson();
+  const legacyFields = document as unknown as Record<string, unknown>;
+  outcomesSection(document).presentation = {
+    variant: "outcome-overview",
+    mode: "scroll",
+    itemsPerPage: 3,
+  };
+  contentSection(document).presentation = {
+    variant: "editorial-flow",
+    mode: "scroll",
+    itemsPerPage: 3,
+    layout: "flow",
+  };
+  legacyFields.heroCover = {
+    url: "https://legacy.example.com/cover.jpg",
+    focalPosition: "center",
+  };
+  legacyFields.heroPresentation = {
+    overlay: "strong",
+    showPattern: false,
+    showMotif: false,
+  };
+  legacyFields.outcomesPresentation = {
+    mode: "single",
+    itemsPerPage: 1,
+    image: {
+      url: "https://legacy.example.com/outcomes.jpg",
+      altText: "Legacy outcomes art",
+      placement: "right",
+    },
+  };
+  legacyFields.contentPresentation = {
+    mode: "single",
+    itemsPerPage: 1,
+    layout: "cards",
+  };
+
+  const lessonExport = createLessonHtmlExport(document);
+  assert.doesNotMatch(lessonExport.html, /legacy\.example\.com/);
+  assert.match(lessonExport.html, /data-section-type="outcomes" data-paging-mode="scroll"/);
+  assert.match(lessonExport.html, /data-section-type="content" data-paging-mode="scroll" data-content-layout="flow"/);
+  assert.doesNotMatch(lessonExport.html, /class="lesson-hero[^\"]* has-cover/);
 });
 
 test("serializes scroll, chunked, and single-item section modes without hiding no-script content", () => {
@@ -155,11 +312,11 @@ test("serializes scroll, chunked, and single-item section modes without hiding n
   for (const mode of ["scroll", "chunked", "single"] as const) {
     const document = completeLesson();
     document.brief.outcomes.push("Interpret gradient in context.");
-    document.outcomesPresentation = { mode, itemsPerPage: 2 };
-    document.contentPresentation = { mode, itemsPerPage: 2, layout: "flow" };
+    outcomesSection(document).presentation = { variant: "outcome-overview", mode, itemsPerPage: 2 };
+    contentSection(document).presentation = { variant: "editorial-flow", mode, itemsPerPage: 2, layout: "flow" };
     const html = createLessonHtmlExport(document).html;
     const outcomePages = [...html.matchAll(/aria-label="Learning outcomes page \d+ of \d+"/g)].length;
-    const contentPages = [...html.matchAll(/aria-label="Lesson content page \d+ of \d+"/g)].length;
+    const contentPages = [...html.matchAll(/aria-label="Teaching content page \d+ of \d+"/g)].length;
     assert.equal(outcomePages, expectedPages[mode].outcomes);
     assert.equal(contentPages, expectedPages[mode].content);
     assert.match(html, new RegExp(`data-section-type="outcomes" data-paging-mode="${mode}"`));
@@ -202,6 +359,7 @@ test("exports secure reusable buttons for links, focus, note reveals, and access
     makeButton("button-note", "Show key idea", "toggle-note", "block-key-idea"),
     makeButton("button-modal", "Open graph detail", "open-modal", "block-gradient-image"),
   );
+  contentSection(document).blockIds.push("button-link", "button-focus", "button-note", "button-modal");
 
   const lessonExport = createLessonHtmlExport(document);
   assert.equal(lessonExport.warnings.some((warning) => warning.includes("button block")), false);
@@ -293,6 +451,7 @@ test("serializes reviewed single-choice grading and targeted feedback", () => {
     incorrectFeedback: "Review the sign of the gradient.",
   };
   document.blocks.push(choice);
+  contentSection(document).blockIds.push(choice.id);
 
   const html = createLessonHtmlExport(document).html;
   assert.match(html, /data-question-type="single-choice"/);
@@ -322,7 +481,9 @@ test("inlines uploaded image data and grants only the required CSP image source"
   assert.ok(image);
   image.url = EMBEDDED_PNG;
   image.fileName = "gradient.png";
-  document.heroCover = {
+  const title = document.sections.find((section) => section.type === "title");
+  assert.ok(title?.type === "title");
+  title.presentation.cover = {
     url: EMBEDDED_PNG,
     focalPosition: "center",
     fileName: "cover.png",

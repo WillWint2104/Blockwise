@@ -1,56 +1,76 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useRef, useState, type MouseEvent } from "react";
-import type { PreparedImageUpload } from "./media-authoring";
+import {
+  Fragment,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+} from "react";
+import { BlockMedia } from "./block-media";
 import { createBlockId } from "./block-registry";
 import {
   ButtonBlockView,
   getButtonClickInteraction,
   type ButtonClickInteraction,
 } from "./button-block";
-import { lessons, sections } from "./course-data";
 import {
-  resolveLessonContentPresentation,
-  type AssetIntent,
   type LessonBlock,
-  type LessonBrief,
   type LessonContentPresentation,
+  type LessonContentSection,
   type LessonDocument,
-  type LessonOutcomesPresentation,
-  type LessonTheme,
+  type LessonPracticeSection,
+  type LessonRecapSection,
+  type LessonSection,
   type SectionPagingMode,
 } from "./lesson-document";
-import { LessonSectionPages, type SelectableLessonSection } from "./lesson-section-pages";
+import {
+  LessonDesignedSectionPage,
+  LessonOutcomesSectionPage,
+  LessonTitleSectionPage,
+} from "./lesson-section-renderers";
+import { LessonSectionNavigation } from "./lesson-section-navigation";
+import { assignBlockToSection, reorderSectionBlock } from "./lesson-section-state";
 import { getLessonThemePresetId, getLessonThemeStyle } from "./lesson-themes";
-import { BlockMedia } from "./block-media";
+import type { PreparedImageUpload } from "./media-authoring";
 import { QuestionResponse } from "./question-response";
 
+export type BlockInsertionLocation = {
+  sectionId: string;
+  index: number;
+};
+
+export type LessonBlockSection =
+  | LessonContentSection
+  | LessonPracticeSection
+  | LessonRecapSection;
+
+export function getLessonSectionDomIds(sectionId: string): {
+  sectionDomId: string;
+  headingId: string;
+} {
+  const token = encodeURIComponent(sectionId);
+  const sectionDomId = `lesson-section-${token}`;
+  return { sectionDomId, headingId: `${sectionDomId}-heading` };
+}
+
 type CanvasProps = {
-  title: string;
-  blocks: LessonBlock[];
-  assets: AssetIntent[];
-  brief: LessonBrief;
-  theme: LessonTheme;
-  heroCover?: LessonDocument["heroCover"];
-  heroPresentation?: LessonDocument["heroPresentation"];
-  outcomesPresentation?: LessonOutcomesPresentation;
-  contentPresentation?: LessonContentPresentation;
+  document: LessonDocument;
   mode: "build" | "preview";
   selectedBlockId?: string;
-  selectedSection?: SelectableLessonSection;
-  currentLesson: number;
+  selectedSectionId?: string;
   settingsOpen: boolean;
-  onSelectSection: (section: SelectableLessonSection) => void;
+  onSelectSection: (sectionId: string) => void;
   onAttachHeroImage?: (upload: PreparedImageUpload) => void | string | Promise<void | string>;
   onRemoveHeroImage?: () => void;
   onAttachSelectedImage?: (upload: PreparedImageUpload) => void | string | Promise<void | string>;
   onRemoveSelectedImage?: () => void;
   onSelectBlock: (id: string) => void;
-  onSetBlocks: (blocks: LessonBlock[]) => void;
-  onSelectLesson: (index: number) => void;
+  onSetDocument: (document: LessonDocument) => void;
   onOpenOutline: () => void;
   onOpenSettings: () => void;
-  onOpenBlockLibrary: (insertIndex: number) => void;
+  onOpenBlockLibrary: (location: BlockInsertionLocation) => void;
 };
 
 type IndexedBlock = {
@@ -81,10 +101,50 @@ export function getContentPageForBlock(
   const blockIndex = blocks.findIndex((block) => block.id === targetId);
   if (blockIndex < 0) return null;
   if (presentation.mode === "scroll") return 0;
-  const pageSize = presentation.mode === "single"
-    ? 1
-    : Math.max(1, presentation.itemsPerPage);
+  const pageSize = presentation.mode === "single" ? 1 : Math.max(1, presentation.itemsPerPage);
   return Math.floor(blockIndex / pageSize);
+}
+
+export function resolveSectionBlocks(
+  document: LessonDocument,
+  section: LessonBlockSection,
+): LessonBlock[] {
+  const blocks = new Map(document.blocks.map((block) => [block.id, block]));
+  return section.blockIds.flatMap((blockId) => {
+    const block = blocks.get(blockId);
+    return block ? [block] : [];
+  });
+}
+
+export type LessonBlockPlacement = {
+  section: LessonBlockSection;
+  sectionIndex: number;
+  blockIndex: number;
+  pageIndex: number;
+};
+
+export function findBlockPlacement(
+  document: LessonDocument,
+  blockId: string,
+): LessonBlockPlacement | null {
+  for (let sectionIndex = 0; sectionIndex < document.sections.length; sectionIndex += 1) {
+    const section = document.sections[sectionIndex];
+    if (section.type !== "content" && section.type !== "practice" && section.type !== "recap") continue;
+    const blockIndex = section.blockIds.indexOf(blockId);
+    if (blockIndex < 0) continue;
+    const pageSize = section.presentation.mode === "single"
+      ? 1
+      : section.presentation.mode === "scroll"
+        ? Math.max(1, section.blockIds.length)
+        : Math.max(1, section.presentation.itemsPerPage);
+    return {
+      section,
+      sectionIndex,
+      blockIndex,
+      pageIndex: Math.floor(blockIndex / pageSize),
+    };
+  }
+  return null;
 }
 
 export function removeBlockAndClearButtonTargets(
@@ -142,28 +202,13 @@ export function LessonActionModal({
 
   const dialogId = `lesson-action-dialog-${target.id}`;
   const titleId = `${dialogId}-title`;
-  return <div
-    className="lesson-action-modal-backdrop"
-    onClick={(event) => {
-      if (event.target === event.currentTarget) onClose();
-    }}
-  >
-    <section
-      id={dialogId}
-      className="lesson-action-modal"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby={titleId}
-    >
+  return <div className="lesson-action-modal-backdrop" onClick={(event) => {
+    if (event.target === event.currentTarget) onClose();
+  }}>
+    <section id={dialogId} className="lesson-action-modal" role="dialog" aria-modal="true" aria-labelledby={titleId}>
       <header className="lesson-action-modal-head">
         <h2 id={titleId}>{target.kind === "button" ? target.label : target.title}</h2>
-        <button
-          ref={closeButtonRef}
-          type="button"
-          className="lesson-action-modal-close"
-          onClick={onClose}
-          aria-label="Close dialog"
-        >×</button>
+        <button ref={closeButtonRef} type="button" className="lesson-action-modal-close" onClick={onClose} aria-label="Close dialog">×</button>
       </header>
       <div className="lesson-action-modal-body">
         <p>{target.body}</p>
@@ -175,19 +220,10 @@ export function LessonActionModal({
 
 export function LessonCanvas(props: CanvasProps) {
   const {
-    title,
-    blocks,
-    assets,
-    brief,
-    theme,
-    heroCover,
-    heroPresentation,
-    outcomesPresentation,
-    contentPresentation: contentPresentationValue,
+    document: lessonDocument,
     mode,
     selectedBlockId,
-    selectedSection,
-    currentLesson,
+    selectedSectionId,
     settingsOpen,
     onSelectSection,
     onAttachHeroImage,
@@ -195,42 +231,53 @@ export function LessonCanvas(props: CanvasProps) {
     onAttachSelectedImage,
     onRemoveSelectedImage,
     onSelectBlock,
-    onSetBlocks,
-    onSelectLesson,
+    onSetDocument,
     onOpenOutline,
     onOpenSettings,
     onOpenBlockLibrary,
   } = props;
-  const [switcher, setSwitcher] = useState(false);
+  const { assets, blocks, brief, sections, theme } = lessonDocument;
+  const frameRef = useRef<HTMLDivElement>(null);
   const [focused, setFocused] = useState<string | null>(null);
   const [highlightedTargets, setHighlightedTargets] = useState<Set<string>>(() => new Set());
   const [modalTargetId, setModalTargetId] = useState<string | null>(null);
   const [modalOpener, setModalOpener] = useState<HTMLElement | null>(null);
   const [interactionStatus, setInteractionStatus] = useState("");
+  const [sectionPages, setSectionPages] = useState<Record<string, number>>({});
+  const [activeSectionId, setActiveSectionId] = useState<string | undefined>(sections[0]?.id);
   const modalTargetTitleRef = useRef("dialog");
-  const [contentPage, setContentPage] = useState(0);
   const activeFocus = mode === "preview" ? focused : null;
-  const contentPresentation = resolveLessonContentPresentation(contentPresentationValue);
-  const contentChunks = chunkBlocks(
-    blocks,
-    contentPresentation.mode,
-    contentPresentation.itemsPerPage,
-  );
-  const activeContentPage = Math.min(contentPage, contentChunks.length - 1);
-  const visibleContentChunks = mode === "build" || contentPresentation.mode === "scroll"
-    ? contentChunks
-    : [contentChunks[activeContentPage]];
-  const contentSelected = mode === "build" && selectedSection === "content";
-  const modalTarget = modalTargetId
-    ? blocks.find((block) => block.id === modalTargetId)
-    : undefined;
+  const resolvedActiveSectionId = activeSectionId && sections.some((section) => section.id === activeSectionId)
+    ? activeSectionId
+    : sections[0]?.id;
+  const modalTarget = modalTargetId ? blocks.find((block) => block.id === modalTargetId) : undefined;
+
+  useEffect(() => {
+    if (mode !== "preview" || typeof IntersectionObserver === "undefined") return;
+    const nodes = Array.from(frameRef.current?.querySelectorAll<HTMLElement>("[data-section-id]") ?? []);
+    if (!nodes.length) return;
+    const observer = new IntersectionObserver((entries) => {
+      const visible = entries
+        .filter((entry) => entry.isIntersecting)
+        .sort((left, right) => right.intersectionRatio - left.intersectionRatio)[0];
+      const sectionId = (visible?.target as HTMLElement | undefined)?.dataset.sectionId;
+      if (sectionId) setActiveSectionId(sectionId);
+    }, { rootMargin: "-24% 0px -58%", threshold: [0, 0.15, 0.4, 0.7] });
+    nodes.forEach((node) => observer.observe(node));
+    return () => observer.disconnect();
+  }, [mode, sections]);
+
   const closeActionModal = useCallback(() => {
     setModalTargetId(null);
     setInteractionStatus(`Closed ${modalTargetTitleRef.current}.`);
   }, []);
 
-  const duplicate = (block: LessonBlock, index: number) => {
-    const copy = {
+  const setSectionPage = (sectionId: string, page: number) => {
+    setSectionPages((current) => ({ ...current, [sectionId]: Math.max(0, page) }));
+  };
+
+  const duplicate = (block: LessonBlock, section: LessonBlockSection, index: number) => {
+    let copy = {
       ...block,
       id: createBlockId(block.kind),
       interactions: block.interactions?.map((interaction) => ({
@@ -238,12 +285,31 @@ export function LessonCanvas(props: CanvasProps) {
         id: interaction.id + "-copy-" + Date.now().toString(36),
       })),
     } as LessonBlock;
-    onSetBlocks([...blocks.slice(0, index + 1), copy, ...blocks.slice(index + 1)]);
+    let nextAssets = assets;
+    if (block.kind === "image" || block.kind === "video") {
+      const sourceAsset = assets.find((asset) => asset.id === block.assetId);
+      if (sourceAsset) {
+        const assetId = `${copy.id}-asset`;
+        copy = { ...copy, assetId } as LessonBlock;
+        nextAssets = [...assets, { ...sourceAsset, id: assetId }];
+      }
+    }
+    const withCopy = { ...lessonDocument, assets: nextAssets, blocks: [...blocks, copy] };
+    onSetDocument(assignBlockToSection(withCopy, copy.id, section.id, index + 1));
     onSelectBlock(copy.id);
   };
 
-  const remove = (block: LessonBlock, index: number) => {
+  const remove = (block: LessonBlock, section: LessonBlockSection, index: number) => {
     const nextBlocks = removeBlockAndClearButtonTargets(blocks, block.id);
+    const nextSections = sections.map((candidate) => candidate.blockIds.includes(block.id)
+      ? { ...candidate, blockIds: candidate.blockIds.filter((blockId) => blockId !== block.id) } as LessonSection
+      : candidate);
+    const removedAssetId = block.kind === "image" || block.kind === "video" ? block.assetId : undefined;
+    const removedAssetStillUsed = removedAssetId && nextBlocks.some((candidate) =>
+      (candidate.kind === "image" || candidate.kind === "video") && candidate.assetId === removedAssetId);
+    const nextAssets = removedAssetId && !removedAssetStillUsed
+      ? assets.filter((asset) => asset.id !== removedAssetId)
+      : assets;
     setFocused((current) => current === block.id ? null : current);
     setHighlightedTargets((current) => {
       if (!current.has(block.id)) return current;
@@ -251,33 +317,29 @@ export function LessonCanvas(props: CanvasProps) {
       next.delete(block.id);
       return next;
     });
-    onSetBlocks(nextBlocks);
-    const nextSelection = nextBlocks[Math.min(index, nextBlocks.length - 1)];
-    if (nextSelection) onSelectBlock(nextSelection.id);
-    else onSelectSection("content");
+    onSetDocument({ ...lessonDocument, assets: nextAssets, blocks: nextBlocks, sections: nextSections });
+    const remainingIds = section.blockIds.filter((blockId) => blockId !== block.id);
+    const nextSelectionId = remainingIds[Math.min(index, remainingIds.length - 1)];
+    if (nextSelectionId) onSelectBlock(nextSelectionId);
+    else onSelectSection(section.id);
   };
 
-  const toggleFocus = (block: LessonBlock) => {
-    setFocused((current) => current === block.id ? null : block.id);
+  const moveBlock = (section: LessonBlockSection, blockId: string, nextIndex: number) => {
+    onSetDocument(reorderSectionBlock(lessonDocument, section.id, blockId, nextIndex));
+    onSelectBlock(blockId);
   };
 
-  const showTargetPage = (targetId: string) => {
+  const revealTargetPage = (targetId: string) => {
     if (mode !== "preview") return;
-    const page = getContentPageForBlock(blocks, targetId, contentPresentation);
-    if (page !== null) setContentPage(page);
+    const placement = findBlockPlacement(lessonDocument, targetId);
+    if (!placement) return;
+    setActiveSectionId(placement.section.id);
+    setSectionPage(placement.section.id, placement.pageIndex);
   };
 
   const focusTargetAfterRender = (targetId: string) => {
     if (typeof requestAnimationFrame !== "function") return;
-    requestAnimationFrame(() => {
-      document.getElementById(targetId)?.focus();
-    });
-  };
-
-  const navigateContentPage = (nextPage: number) => {
-    if (focused) setInteractionStatus("Reading focus cleared for page navigation.");
-    setFocused(null);
-    setContentPage(Math.max(0, Math.min(contentChunks.length - 1, nextPage)));
+    requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById(targetId)?.focus()));
   };
 
   const activateButton = (
@@ -287,19 +349,17 @@ export function LessonCanvas(props: CanvasProps) {
   ) => {
     const targetId = interaction.targetId?.trim() || block.id;
     const target = blocks.find((candidate) => candidate.id === targetId);
-
     if (interaction.action === "focus") {
       if (!target) return;
       const willFocus = focused !== targetId;
       setFocused(willFocus ? targetId : null);
       setInteractionStatus(willFocus ? `Focused on ${target.title}.` : "Reading focus cleared.");
       if (willFocus) {
-        showTargetPage(targetId);
+        revealTargetPage(targetId);
         focusTargetAfterRender(targetId);
       }
       return;
     }
-
     if (interaction.action === "toggle-note") {
       if (!target) return;
       const willHighlight = !highlightedTargets.has(targetId);
@@ -312,12 +372,11 @@ export function LessonCanvas(props: CanvasProps) {
       setInteractionStatus(willHighlight ? `Highlighted ${target.title}.` : `Cleared highlight from ${target.title}.`);
       if (willHighlight) {
         setFocused(null);
-        showTargetPage(targetId);
+        revealTargetPage(targetId);
         focusTargetAfterRender(targetId);
       }
       return;
     }
-
     if (interaction.action === "open-modal" && target) {
       setModalOpener(trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null));
       modalTargetTitleRef.current = target.title;
@@ -326,29 +385,35 @@ export function LessonCanvas(props: CanvasProps) {
     }
   };
 
-  const insertControl = (index: number, label: string) => mode === "build" && <button
-    className="inline-block-insert"
-    onClick={(event) => {
-      event.stopPropagation();
-      onOpenBlockLibrary(index);
-    }}
-    aria-label={label}
-  ><i /><span>+</span><i /></button>;
+  const navigateSection = (sectionId: string) => {
+    if (focused) setInteractionStatus("Reading focus cleared for section navigation.");
+    setFocused(null);
+    setActiveSectionId(sectionId);
+    const target = Array.from(frameRef.current?.querySelectorAll<HTMLElement>("[data-section-id]") ?? [])
+      .find((element) => element.dataset.sectionId === sectionId);
+    target?.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (typeof requestAnimationFrame === "function") {
+      requestAnimationFrame(() => target?.querySelector<HTMLElement>("h1, h2")?.focus());
+    }
+  };
 
-  const renderBlock = ({ block, index }: IndexedBlock) => {
+  const renderBlock = ({ block, index }: IndexedBlock, section: LessonBlockSection) => {
     const asset = (block.kind === "image" || block.kind === "video")
       ? assets.find((item) => item.id === block.assetId)
       : undefined;
-    const hasFocus = block.kind !== "button"
-      && block.interactions?.some((interaction) => interaction.action === "focus");
+    const hasFocus = block.kind !== "button" && block.interactions?.some((interaction) => interaction.action === "focus");
     const isSelected = mode === "build" && selectedBlockId === block.id;
     const noteHighlighted = highlightedTargets.has(block.id);
-    const buttonInteraction = block.kind === "button"
-      ? getButtonClickInteraction(block)
-      : undefined;
-    const buttonTargetId = block.kind === "button"
-      ? buttonInteraction?.targetId?.trim() || block.id
-      : undefined;
+    const buttonInteraction = block.kind === "button" ? getButtonClickInteraction(block) : undefined;
+    const buttonTargetId = block.kind === "button" ? buttonInteraction?.targetId?.trim() || block.id : undefined;
+    const insertControl = (insertIndex: number, label: string) => mode === "build" && <button
+      className="inline-block-insert"
+      onClick={(event) => {
+        event.stopPropagation();
+        onOpenBlockLibrary({ sectionId: section.id, index: insertIndex });
+      }}
+      aria-label={label}
+    ><i /><span>+</span><i /></button>;
 
     return <Fragment key={block.id}>
       {index === 0 && insertControl(0, "Insert a block before " + block.title)}
@@ -365,12 +430,7 @@ export function LessonCanvas(props: CanvasProps) {
         aria-hidden={Boolean(activeFocus && activeFocus !== block.id) || undefined}
       >
         {isSelected && <span className="block-tag">{block.kind}</span>}
-        {mode === "preview" && hasFocus && <button
-          type="button"
-          className="interaction-hint"
-          aria-pressed={activeFocus === block.id}
-          onClick={() => toggleFocus(block)}
-        >{activeFocus === block.id ? "Exit focus" : "Focus reading"}</button>}
+        {mode === "preview" && hasFocus && <button type="button" className="interaction-hint" aria-pressed={activeFocus === block.id} onClick={() => setFocused((current) => current === block.id ? null : block.id)}>{activeFocus === block.id ? "Exit focus" : "Focus reading"}</button>}
         {block.kind === "callout" && <span className="callout-icon">!</span>}
         {(block.kind === "image" || block.kind === "video" || block.kind === "iframe") && <BlockMedia
           block={block}
@@ -387,119 +447,108 @@ export function LessonCanvas(props: CanvasProps) {
           expanded={buttonInteraction?.action === "toggle-note" && Boolean(buttonTargetId && highlightedTargets.has(buttonTargetId))}
           onActivate={(interaction, trigger) => activateButton(block, interaction, trigger)}
         /> : <div className="block-copy">
-          <h2>{block.title}</h2>
+          <h3>{block.title}</h3>
           <p>{block.body}</p>
           {block.kind === "code" && <div className="code-sample"><span>{block.language} {"·"} display only</span><pre><code>{block.source}</code></pre></div>}
           {block.kind === "question" && <QuestionResponse block={block} mode={mode} />}
         </div>}
-        {isSelected && <div className="block-actions">
-          <button aria-label="Move block">{"⠿"}</button>
-          <button aria-label="Duplicate block" onClick={(event) => { event.stopPropagation(); duplicate(block, index); }}>{"▣"}</button>
-          <button aria-label="Delete block" onClick={(event) => { event.stopPropagation(); remove(block, index); }}>{"×"}</button>
+        {isSelected && <div className="block-actions" role="group" aria-label={`Actions for ${block.title}`}>
+          <button type="button" disabled={index === 0} aria-label={`Move ${block.title} up`} onClick={(event) => { event.stopPropagation(); moveBlock(section, block.id, index - 1); }}>↑</button>
+          <button type="button" disabled={index === section.blockIds.length - 1} aria-label={`Move ${block.title} down`} onClick={(event) => { event.stopPropagation(); moveBlock(section, block.id, index + 1); }}>↓</button>
+          <button type="button" aria-label={`Duplicate ${block.title}`} onClick={(event) => { event.stopPropagation(); duplicate(block, section, index); }}>Duplicate</button>
+          <button type="button" aria-label={`Delete ${block.title}`} onClick={(event) => { event.stopPropagation(); remove(block, section, index); }}>Delete</button>
         </div>}
       </article>
       {insertControl(index + 1, "Insert a block after " + block.title)}
     </Fragment>;
   };
 
+  const renderBlockSection = (section: LessonBlockSection) => {
+    const orderedBlocks = resolveSectionBlocks(lessonDocument, section);
+    const chunks = chunkBlocks(orderedBlocks, section.presentation.mode, section.presentation.itemsPerPage);
+    const requestedPage = sectionPages[section.id] ?? 0;
+    const activePage = Math.max(0, Math.min(requestedPage, chunks.length - 1));
+    const selected = mode === "build" && selectedSectionId === section.id;
+    const { headingId, sectionDomId } = getLessonSectionDomIds(section.id);
+    const kicker = section.type === "practice" ? "Guided practice" : section.type === "recap" ? "Bring it together" : "Guided lesson";
+    const supportingCopy = section.body.trim() || (section.type === "practice"
+      ? "Apply the idea with purposeful prompts and feedback."
+      : section.type === "recap"
+        ? "Consolidate the important ideas before you finish."
+        : "Move through each explanation, example and check in order.");
+    const navigatePage = (nextPage: number) => {
+      if (focused) setInteractionStatus("Reading focus cleared for page navigation.");
+      setFocused(null);
+      setActiveSectionId(section.id);
+      setSectionPage(section.id, Math.max(0, Math.min(chunks.length - 1, nextPage)));
+    };
+
+    return <section
+      id={sectionDomId}
+      key={section.id}
+      className={`lesson-teaching-section lesson-${section.type}-section content-layout-${section.presentation.layout}${selected ? " selected" : ""}`}
+      data-section-id={section.id}
+      data-section-type={section.type}
+      data-section-selected={mode === "build" ? (selected ? "true" : "false") : undefined}
+      aria-labelledby={headingId}
+      onClick={mode === "build" ? (event) => {
+        const target = event.target;
+        if (target instanceof Element && target.closest("button, a, input, textarea, select, [contenteditable='true']")) return;
+        onSelectSection(section.id);
+      } : undefined}
+    >
+      {mode === "build" && <button type="button" className="section-select-handle" aria-pressed={selected} onClick={() => onSelectSection(section.id)}>Section settings</button>}
+      <header className="lesson-teaching-header">
+        <div><p className="lesson-section-kicker">{kicker}</p><h2 id={headingId} tabIndex={-1}>{section.title}</h2></div>
+        <p>{supportingCopy}</p>
+      </header>
+      {mode === "preview" && activeFocus && <div className="lesson-focus-banner"><span>Reading focus is active</span><button type="button" onClick={() => { setFocused(null); setInteractionStatus("Reading focus cleared."); }}>Exit focus</button></div>}
+      <div className="lesson-block-flow" aria-live={mode === "preview" && section.presentation.mode !== "scroll" ? "polite" : undefined}>
+        {orderedBlocks.length === 0 && mode === "build" && <button className="inline-block-insert" onClick={() => onOpenBlockLibrary({ sectionId: section.id, index: 0 })} aria-label={`Add the first block to ${section.title}`}><i /><span>+</span><i /></button>}
+        {chunks.map((chunk, chunkIndex) => <section
+          className="lesson-content-chunk"
+          data-chunk-index={chunkIndex}
+          hidden={mode === "preview" && section.presentation.mode !== "scroll" && chunkIndex !== activePage}
+          key={chunkIndex}
+        >
+          {mode === "build" && section.presentation.mode !== "scroll" && <div className="section-chunk-boundary" aria-label={"Learner page " + (chunkIndex + 1)}><span>Page {chunkIndex + 1}</span><i /></div>}
+          <div className="lesson-content-chunk-blocks">{chunk.map((item) => renderBlock(item, section))}</div>
+        </section>)}
+      </div>
+      {mode === "preview" && section.presentation.mode !== "scroll" && chunks.length > 1 && <nav className="section-pager content-section-pager" aria-label={`${section.title} pages`}>
+        <button type="button" disabled={activePage === 0} onClick={() => navigatePage(activePage - 1)}>Previous</button>
+        <span>Page {activePage + 1} of {chunks.length}</span>
+        <button type="button" disabled={activePage === chunks.length - 1} onClick={() => navigatePage(activePage + 1)}>Next</button>
+      </nav>}
+    </section>;
+  };
+
   return <section className="canvas">
     <div className="canvas-head">
-      <div className="lesson-switcher-wrap">
-        <button className="lesson-step" onClick={() => onSelectLesson(Math.max(0, currentLesson - 1))} disabled={currentLesson === 0} aria-label="Previous lesson">{"‹"}</button>
-        <button className="lesson-switcher" onClick={() => setSwitcher((value) => !value)} aria-expanded={switcher}><span><small>LESSON {currentLesson + 1} OF {lessons.length}</small><strong>{lessons[currentLesson].title}</strong></span><i>{switcher ? "⌃" : "⌄"}</i></button>
-        <button className="lesson-step" onClick={() => onSelectLesson(Math.min(lessons.length - 1, currentLesson + 1))} disabled={currentLesson === lessons.length - 1} aria-label="Next lesson">{"›"}</button>
-        {switcher && <div className="lesson-menu">
-          <div className="lesson-menu-head"><span>Jump to a lesson</span><button onClick={onOpenOutline}>Full outline</button></div>
-          {sections.map((section) => <div className="lesson-menu-group" key={section.title}><span>{section.title}</span>{section.lessons.map((lesson) => {
-            const index = lessons.findIndex((item) => item.title === lesson.title);
-            return <button className={index === currentLesson ? "active" : ""} key={lesson.title} onClick={() => { onSelectLesson(index); setSwitcher(false); }}><i>{lesson.status === "ready" ? "✓" : index + 1}</i>{lesson.title}</button>;
-          })}</div>)}
-        </div>}
+      <div className="lesson-switcher-wrap lesson-document-summary">
+        <span><small>{sections.length} {sections.length === 1 ? "PAGE" : "PAGES"}</small><strong>{lessonDocument.title}</strong></span>
+        {mode === "build" && <button type="button" className="lesson-pages-button" onClick={onOpenOutline}>Manage pages</button>}
       </div>
-      <div className="canvas-tools">
-        <button aria-label="Zoom out">{"−"}</button><span>100%</span><button aria-label="Zoom in">+</button>
-        {!settingsOpen && mode === "build" && <button className="show-settings" onClick={onOpenSettings}>Settings</button>}
-      </div>
+      <div className="canvas-tools">{!settingsOpen && mode === "build" && <button className="show-settings" onClick={onOpenSettings}>Settings</button>}</div>
     </div>
     <div
+      ref={frameRef}
       className={"lesson-frame lesson-theme lesson-theme-" + getLessonThemePresetId(theme) + " " + mode + (activeFocus ? " focus-active" : "")}
       style={getLessonThemeStyle(theme)}
       data-lesson-theme={getLessonThemePresetId(theme)}
       inert={Boolean(modalTarget) || undefined}
     >
       <p className="sr-only" role="status" aria-live="polite" aria-atomic="true">{interactionStatus}</p>
-      <LessonSectionPages
-        title={title}
-        brief={brief}
-        heroCover={heroCover}
-        heroPresentation={heroPresentation}
-        outcomesPresentation={outcomesPresentation}
-        mode={mode}
-        selectedSection={selectedSection}
-        onSelectSection={onSelectSection}
-        onAttachHeroImage={onAttachHeroImage}
-        onRemoveHeroImage={onRemoveHeroImage}
-      />
-      <section
-        className={"lesson-teaching-section content-layout-" + contentPresentation.layout + (contentSelected ? " selected" : "")}
-        data-section-type="content"
-        data-section-select={mode === "build" ? "content" : undefined}
-        data-section-selected={mode === "build" ? (contentSelected ? "true" : "false") : undefined}
-        aria-labelledby="lesson-teaching-title"
-      >
-        {mode === "build" && <button
-          type="button"
-          className="section-select-handle"
-          aria-pressed={contentSelected}
-          onClick={() => onSelectSection("content")}
-        >Section settings</button>}
-        <header className="lesson-teaching-header">
-          <div>
-            <p className="lesson-section-kicker">Guided lesson</p>
-            <h2 id="lesson-teaching-title">Build understanding step by step</h2>
-          </div>
-          <p>Move through each explanation, example and check in order.</p>
-        </header>
-        {mode === "preview" && activeFocus && <div className="lesson-focus-banner">
-          <span>Reading focus is active</span>
-          <button
-            type="button"
-            onClick={() => {
-              setFocused(null);
-              setInteractionStatus("Reading focus cleared.");
-            }}
-          >Exit focus</button>
-        </div>}
-        <div
-          className="lesson-block-flow"
-          aria-live={mode === "preview" && contentPresentation.mode !== "scroll" ? "polite" : undefined}
-        >
-          {blocks.length === 0 && insertControl(0, "Add the first block")}
-          {visibleContentChunks.map((chunk, visibleIndex) => {
-            const chunkIndex = mode === "build" || contentPresentation.mode === "scroll"
-              ? visibleIndex
-              : activeContentPage;
-            return <section className="lesson-content-chunk" data-chunk-index={chunkIndex} key={chunkIndex}>
-              {mode === "build" && contentPresentation.mode !== "scroll" && <div className="section-chunk-boundary" aria-label={"Learner page " + (chunkIndex + 1)}>
-                <span>Page {chunkIndex + 1}</span><i />
-              </div>}
-              <div className="lesson-content-chunk-blocks">
-                {chunk.map(renderBlock)}
-              </div>
-            </section>;
-          })}
-        </div>
-        {mode === "preview" && contentPresentation.mode !== "scroll" && contentChunks.length > 1 && <nav className="section-pager content-section-pager" aria-label="Lesson content pages">
-          <button type="button" disabled={activeContentPage === 0} onClick={() => navigateContentPage(activeContentPage - 1)}>Previous</button>
-          <span>Page {activeContentPage + 1} of {contentChunks.length}</span>
-          <button type="button" disabled={activeContentPage === contentChunks.length - 1} onClick={() => navigateContentPage(activeContentPage + 1)}>Next</button>
-        </nav>}
-      </section>
+      {sections.map((section) => {
+        const selected = mode === "build" && selectedSectionId === section.id;
+        const { sectionDomId, headingId } = getLessonSectionDomIds(section.id);
+        if (section.type === "title") return <LessonTitleSectionPage key={section.id} section={section} lessonTitle={lessonDocument.title} brief={brief} mode={mode} selected={selected} sectionDomId={sectionDomId} headingId={headingId} onSelect={() => onSelectSection(section.id)} onAttachImage={onAttachHeroImage} onRemoveImage={onRemoveHeroImage} />;
+        if (section.type === "outcomes") return <LessonOutcomesSectionPage key={section.id} section={section} brief={brief} mode={mode} selected={selected} sectionDomId={sectionDomId} headingId={headingId} activePage={sectionPages[section.id] ?? 0} onPageChange={(page) => { if (focused) setInteractionStatus("Reading focus cleared for page navigation."); setFocused(null); setActiveSectionId(section.id); setSectionPage(section.id, page); }} onSelect={() => onSelectSection(section.id)} />;
+        if (section.type === "transition" || section.type === "completion") return <LessonDesignedSectionPage key={section.id} section={section} mode={mode} selected={selected} sectionDomId={sectionDomId} headingId={headingId} onSelect={() => onSelectSection(section.id)} />;
+        return renderBlockSection(section);
+      })}
     </div>
-    {modalTarget && <LessonActionModal
-      target={modalTarget}
-      opener={modalOpener}
-      onClose={closeActionModal}
-    />}
+    {mode === "preview" && <LessonSectionNavigation sections={sections} activeSectionId={resolvedActiveSectionId} onNavigate={navigateSection} />}
+    {modalTarget && <LessonActionModal target={modalTarget} opener={modalOpener} onClose={closeActionModal} />}
   </section>;
 }

@@ -1,7 +1,7 @@
 import type { BlockKind } from "./lesson-document";
 
 export const LESSON_SECTION_TYPES = [
-  "hero",
+  "title",
   "outcomes",
   "transition",
   "content",
@@ -49,7 +49,7 @@ export type LessonSectionDefinition =
  * as one intentional page instead of a stack of card-like blocks.
  */
 export const DESIGNED_LESSON_SECTION_TYPES = [
-  "hero",
+  "title",
   "outcomes",
   "transition",
   "completion",
@@ -63,8 +63,8 @@ export const BLOCK_LESSON_SECTION_TYPES = [
 ] as const satisfies readonly LessonSectionType[];
 
 export const LESSON_SECTION_REGISTRY = {
-  hero: {
-    type: "hero",
+  title: {
+    type: "title",
     label: "Lesson title",
     purpose:
       "Introduce the lesson, its subject, and its visual tone without competing content.",

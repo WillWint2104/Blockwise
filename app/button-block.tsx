@@ -60,7 +60,9 @@ export function ButtonBlockView({
           ? targetId
           : undefined}
       aria-haspopup={action === "open-modal" ? "dialog" : undefined}
-      onClick={ready && interaction ? (event) => onActivate(interaction, event.currentTarget) : undefined}
+      onClick={ready && interaction && onActivate
+        ? (event) => onActivate(interaction, event.currentTarget)
+        : undefined}
     >{buttonContents(block)}</button>;
   }
 

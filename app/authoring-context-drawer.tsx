@@ -31,13 +31,15 @@ export type AuthoringTool =
   | "design"
   | "assets"
   | "interactions"
-  | "course"
+  | "pages"
   | "settings";
 
 export interface AuthoringContextDrawerProps {
   activeTool: AuthoringTool | null;
   onClose: () => void;
   onInsertBlock: (kind: BlockKind) => void;
+  onInsertBlocks?: (kinds: readonly BlockKind[]) => void;
+  allowedBlockKinds?: readonly BlockKind[];
   onOpenAi: () => void;
   theme: LessonTheme;
   onThemeChange: (presetId: LessonThemePresetId) => void;
@@ -69,10 +71,10 @@ const TOOL_COPY: Record<
     title: "Interactions",
     description: "Choose what learners can reveal, focus, open, or visit.",
   },
-  course: {
+  pages: {
     eyebrow: "Structure",
-    title: "Course",
-    description: "Review readiness and move into course-level management.",
+    title: "Pages",
+    description: "Select, add, rename, and reorder the pages in this lesson.",
   },
   settings: {
     eyebrow: "Quality",
@@ -292,12 +294,21 @@ function EmptyLibraryResult({ children }: { children: ReactNode }) {
 
 function BlocksContext({
   onInsertBlock,
+  onInsertBlocks,
+  allowedBlockKinds,
   onOpenAi,
-}: Pick<AuthoringContextDrawerProps, "onInsertBlock" | "onOpenAi">) {
+}: Pick<
+  AuthoringContextDrawerProps,
+  "onInsertBlock" | "onInsertBlocks" | "allowedBlockKinds" | "onOpenAi"
+>) {
   const [activeTab, setActiveTab] = useState<LibraryTab>("blocks");
   const [query, setQuery] = useState("");
   const idPrefix = useId();
   const normalizedQuery = query.trim().toLocaleLowerCase();
+  const allowedKinds = useMemo(
+    () => allowedBlockKinds ? new Set(allowedBlockKinds) : undefined,
+    [allowedBlockKinds],
+  );
 
   const filteredGroups = useMemo(
     () =>
@@ -305,26 +316,28 @@ function BlocksContext({
         const categoryMatches = `${group.label} ${group.description}`
           .toLocaleLowerCase()
           .includes(normalizedQuery);
-        const blocks = group.blocks.filter((definition) =>
-          categoryMatches
+        const blocks = group.blocks.filter((definition) => {
+          if (allowedKinds && !allowedKinds.has(definition.kind)) return false;
+          return categoryMatches
             ? true
             : `${definition.label} ${definition.description} ${definition.kind}`
                 .toLocaleLowerCase()
-                .includes(normalizedQuery),
-        );
+                .includes(normalizedQuery);
+        });
         return { ...group, blocks };
       }).filter((group) => group.blocks.length > 0),
-    [normalizedQuery],
+    [allowedKinds, normalizedQuery],
   );
 
   const filteredPatterns = useMemo(
     () =>
-      BLOCK_PATTERNS.filter((pattern) =>
-        `${pattern.label} ${pattern.description}`
+      BLOCK_PATTERNS.filter((pattern) => {
+        if (allowedKinds && !pattern.kinds.every((kind) => allowedKinds.has(kind))) return false;
+        return `${pattern.label} ${pattern.description}`
           .toLocaleLowerCase()
-          .includes(normalizedQuery),
-      ),
-    [normalizedQuery],
+          .includes(normalizedQuery);
+      }),
+    [allowedKinds, normalizedQuery],
   );
 
   const selectAdjacentTab = (
@@ -468,7 +481,10 @@ function BlocksContext({
                 </div>
                 <button
                   type="button"
-                  onClick={() => pattern.kinds.forEach(onInsertBlock)}
+                  onClick={() => {
+                    if (onInsertBlocks) onInsertBlocks(pattern.kinds);
+                    else pattern.kinds.forEach(onInsertBlock);
+                  }}
                 >
                   Insert pattern
                 </button>
@@ -494,7 +510,11 @@ function BlocksContext({
               Configured blocks you save for reuse will appear here for you and your
               organisation.
             </p>
-            <button type="button" onClick={() => onInsertBlock("callout")}>
+            <button
+              type="button"
+              disabled={Boolean(allowedKinds && !allowedKinds.has("callout"))}
+              onClick={() => onInsertBlock("callout")}
+            >
               Start with a reusable callout
             </button>
           </div>
@@ -632,7 +652,9 @@ function DesignContext({
 
 function AssetsContext({
   onInsertBlock,
-}: Pick<AuthoringContextDrawerProps, "onInsertBlock">) {
+  allowedBlockKinds,
+}: Pick<AuthoringContextDrawerProps, "onInsertBlock" | "allowedBlockKinds">) {
+  const isAllowed = (kind: BlockKind) => !allowedBlockKinds || allowedBlockKinds.includes(kind);
   return (
     <div className="assets-context">
       <section className="asset-intent-section">
@@ -641,7 +663,7 @@ function AssetsContext({
           <p>Describe the learning purpose before choosing media.</p>
         </div>
         <div className="asset-intent-list">
-          {ASSET_INTENT_TEMPLATES.map((intent) => (
+          {ASSET_INTENT_TEMPLATES.filter((intent) => isAllowed(intent.kind)).map((intent) => (
             <article className={`asset-intent-card asset-intent-${intent.kind}`} key={intent.id}>
               <span className="asset-intent-preview" aria-hidden="true">
                 {intent.kind === "image" ? "Image" : "Video"}
@@ -668,7 +690,7 @@ function AssetsContext({
         </div>
       </section>
 
-      <section className="embed-intent-card">
+      {isAllowed("iframe") && <section className="embed-intent-card">
         <span className="embed-intent-mark" aria-hidden="true">
           Embed
         </span>
@@ -679,16 +701,16 @@ function AssetsContext({
         <button type="button" onClick={() => onInsertBlock("iframe")}>
           Add embed
         </button>
-      </section>
+      </section>}
 
-      <section className="asset-upload-guidance">
+      {isAllowed("image") && <section className="asset-upload-guidance">
         <span aria-hidden="true">+</span>
         <div>
           <strong>Attach files from the image block</strong>
           <small>Add or select an image block, then choose a file or drop it directly onto the selected image.</small>
         </div>
         <button type="button" onClick={() => onInsertBlock("image")}>Add image block</button>
-      </section>
+      </section>}
     </div>
   );
 }
@@ -763,56 +785,6 @@ function InteractionsContext() {
         </span>
       </label>
     </form>
-  );
-}
-
-function CourseContext() {
-  return (
-    <div className="course-context">
-      <section className="course-readiness-card">
-        <div className="course-readiness-heading">
-          <span>
-            <small>Authoring readiness</small>
-            <strong>6 of 8 lessons ready</strong>
-          </span>
-          <b>75%</b>
-        </div>
-        <progress value={6} max={8} aria-label="Six of eight lessons ready">
-          75%
-        </progress>
-        <p>Two lessons still need a reviewed knowledge check and media accessibility.</p>
-      </section>
-
-      <section className="course-summary-card">
-        <h3>Linear relationships</h3>
-        <dl>
-          <div>
-            <dt>Sections</dt>
-            <dd>3</dd>
-          </div>
-          <div>
-            <dt>Lessons</dt>
-            <dd>8</dd>
-          </div>
-          <div>
-            <dt>Estimated time</dt>
-            <dd>1 hr 35 min</dd>
-          </div>
-        </dl>
-      </section>
-
-      <nav className="course-management-links" aria-label="Course management">
-        <a className="primary-course-link" href="#course-structure">
-          <span>
-            <strong>Manage course structure</strong>
-            <small>Add, rename, group, and reorder sections and lessons.</small>
-          </span>
-          <span aria-hidden="true">Open</span>
-        </a>
-        <a href="#learning-outcomes">Review learning outcomes</a>
-        <a href="#course-navigation">Configure learner navigation</a>
-      </nav>
-    </div>
   );
 }
 
@@ -906,24 +878,26 @@ function SettingsContext() {
 function ContextContent({
   activeTool,
   onInsertBlock,
+  onInsertBlocks,
+  allowedBlockKinds,
   onOpenAi,
   theme,
   onThemeChange,
 }: Pick<
   AuthoringContextDrawerProps,
-  "activeTool" | "onInsertBlock" | "onOpenAi" | "theme" | "onThemeChange"
+  "activeTool" | "onInsertBlock" | "onInsertBlocks" | "allowedBlockKinds" | "onOpenAi" | "theme" | "onThemeChange"
 > & { activeTool: AuthoringTool }) {
   switch (activeTool) {
     case "blocks":
-      return <BlocksContext onInsertBlock={onInsertBlock} onOpenAi={onOpenAi} />;
+      return <BlocksContext onInsertBlock={onInsertBlock} onInsertBlocks={onInsertBlocks} allowedBlockKinds={allowedBlockKinds} onOpenAi={onOpenAi} />;
     case "design":
       return <DesignContext theme={theme} onThemeChange={onThemeChange} />;
     case "assets":
-      return <AssetsContext onInsertBlock={onInsertBlock} />;
+      return <AssetsContext onInsertBlock={onInsertBlock} allowedBlockKinds={allowedBlockKinds} />;
     case "interactions":
       return <InteractionsContext />;
-    case "course":
-      return <CourseContext />;
+    case "pages":
+      return null;
     case "settings":
       return <SettingsContext />;
     default: {
@@ -937,6 +911,8 @@ export function AuthoringContextDrawer({
   activeTool,
   onClose,
   onInsertBlock,
+  onInsertBlocks,
+  allowedBlockKinds,
   onOpenAi,
   theme,
   onThemeChange,
@@ -987,6 +963,8 @@ export function AuthoringContextDrawer({
         <ContextContent
           activeTool={activeTool}
           onInsertBlock={onInsertBlock}
+          onInsertBlocks={onInsertBlocks}
+          allowedBlockKinds={allowedBlockKinds}
           onOpenAi={onOpenAi}
           theme={theme}
           onThemeChange={onThemeChange}

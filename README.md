@@ -10,11 +10,12 @@ The first vertical slice includes:
 - text, callout, image, video, iframe, code, reusable Button, and mathematics question blocks
 - inline block selection, duplication, deletion, and editable settings
 - build and learner preview modes
-- a collapsible section and lesson outline
-- scroll, chunked, and one-item section pacing for outcomes and lesson content
+- a compact authoring Pages drawer for adding, selecting, renaming, reordering, and safely deleting lesson sections
+- a collapsible learner section navigator with location progress in Preview and exported lessons
+- scroll, chunked, and one-item pacing stored independently on outcomes, content, practice, and recap sections
 - outcome-page images with top, left, right, or background placement and per-outcome syllabus links
 - author-defined Button labels, symbols, styles, alignment, and click interactions
-- course progress
+- learner position progress across the current lesson
 - numeric questions with decimals, exponents, simple fractions, tolerance, and alternative accepted values
 - single-choice questions with stable options and targeted distractor feedback
 - native, accessible learner controls with persistent announced feedback
@@ -46,4 +47,4 @@ The current product is a device-local authoring tool for individual lessons. Aut
 
 [Design system and lesson composition](docs/design-system.md) defines section pacing, outcomes presentation, Button interactions, export parity, theme boundaries, and the visual review gate.
 
-Next milestones include deeper mathematics equivalence, persistent multi-lesson courses and shared assets, drag-and-drop ordering, more interaction types, and a secure multi-file export for packaged widgets and companion media. Lesson schema `1.1` automatically migrates legacy numeric lessons, while device-local recovery remains a draft safety net rather than account-backed storage.
+Next milestones include deeper mathematics equivalence and question types, richer constrained text authoring, more interaction triggers, additional probability and graphing widgets, persistent multi-lesson courses, and shared assets. Lesson schema `1.2` automatically migrates schema 1.0 and 1.1 lessons into the persisted section graph, while device-local recovery remains a draft safety net rather than account-backed storage.

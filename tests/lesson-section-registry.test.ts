@@ -38,7 +38,7 @@ test("the section registry covers each section type with presentation guidance",
 
 test("designed lesson sections never accept blocks", () => {
   assert.deepEqual(DESIGNED_LESSON_SECTION_TYPES, [
-    "hero",
+    "title",
     "outcomes",
     "transition",
     "completion",
@@ -79,7 +79,8 @@ test("section type guards accept only registered section roles", () => {
     assert.equal(isLessonSectionType(type), true);
   }
 
-  assert.equal(isLessonSectionType("title"), false);
+  assert.equal(isLessonSectionType("title"), true);
+  assert.equal(isLessonSectionType("hero"), false);
   assert.equal(isLessonSectionType("teaching"), false);
   assert.equal(isLessonSectionType("constructor"), false);
   assert.equal(isLessonSectionType(null), false);

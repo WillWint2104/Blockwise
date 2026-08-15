@@ -12,23 +12,25 @@ import { MAX_LESSON_EMBEDDED_IMAGE_SOURCE_CHARS } from "../app/image-source";
 import {
   DEFAULT_LESSON_HERO_PRESENTATION,
   HERO_COVER_OVERLAYS,
+  createDefaultLessonSection,
   resolveLessonHeroPresentation,
   starterLessonDocument,
   validateLessonDocument,
   type LessonDocument,
   type LessonHeroPresentation,
+  type LessonOutcomesSection,
+  type LessonTitleSection,
 } from "../app/lesson-document";
 import { createLessonHtmlExport } from "../app/lesson-html-export";
 import {
   countLessonEmbeddedImageSourceChars,
   lessonImageReplacementFitsBudget,
 } from "../app/editor-workspace";
-import { LessonCanvas, getContentPageForBlock } from "../app/lesson-editor-canvas";
-import { LessonSectionPages } from "../app/lesson-section-pages";
+import { LessonCanvas, getContentPageForBlock, resolveSectionBlocks } from "../app/lesson-editor-canvas";
 import { removeOutcomeAndReindexLinks } from "../app/outcomes-section-settings-panel";
 import { TitlePageInspector } from "../app/title-page-settings-panel";
 
-type HeroCover = NonNullable<LessonDocument["heroCover"]>;
+type HeroCover = NonNullable<LessonTitleSection["presentation"]["cover"]>;
 type HeroPresentation = LessonHeroPresentation;
 
 const FOCAL_POSITIONS = [
@@ -64,14 +66,51 @@ function lessonWithHero(
   heroPresentation?: HeroPresentation,
 ): LessonDocument {
   const document = structuredClone(starterLessonDocument);
-  document.heroCover = { ...heroCover };
-  if (heroPresentation) document.heroPresentation = { ...heroPresentation };
+  const titleSection = document.sections.find((section): section is LessonTitleSection => section.type === "title");
+  assert.ok(titleSection, "starter lesson should contain a title section");
+  const presentation = resolveLessonHeroPresentation(heroPresentation, heroCover);
+  titleSection.presentation = {
+    ...titleSection.presentation,
+    ...presentation,
+    cover: { ...heroCover },
+  };
   return document;
 }
 
+function getTitleSection(document: LessonDocument): LessonTitleSection {
+  const section = document.sections.find((candidate): candidate is LessonTitleSection => candidate.type === "title");
+  assert.ok(section, "lesson should contain a title section");
+  return section;
+}
+
+function getOutcomesSection(document: LessonDocument): LessonOutcomesSection {
+  const section = document.sections.find((candidate): candidate is LessonOutcomesSection => candidate.type === "outcomes");
+  assert.ok(section, "lesson should contain an outcomes section");
+  return section;
+}
+
+function renderLessonCanvas(
+  document: LessonDocument,
+  mode: "build" | "preview",
+  selectedSectionId?: string,
+) {
+  return renderToStaticMarkup(<LessonCanvas
+    document={document}
+    mode={mode}
+    selectedSectionId={selectedSectionId}
+    settingsOpen
+    onSelectSection={() => undefined}
+    onSelectBlock={() => undefined}
+    onSetDocument={() => undefined}
+    onOpenOutline={() => undefined}
+    onOpenSettings={() => undefined}
+    onOpenBlockLibrary={() => undefined}
+  />);
+}
+
 function expectInvalidHeroCover(heroCover: unknown, errorPath: string, label: string) {
-  const candidate = structuredClone(starterLessonDocument) as unknown as Record<string, unknown>;
-  candidate.heroCover = heroCover;
+  const candidate = structuredClone(starterLessonDocument);
+  (getTitleSection(candidate).presentation as unknown as Record<string, unknown>).cover = heroCover;
   const result = validateLessonDocument(candidate);
   assert.equal(result.ok, false, label);
   if (!result.ok) {
@@ -91,8 +130,12 @@ function expectInvalidHeroPresentation(
     ["publication", validateLessonDocument],
     ["draft", validateLessonDraft],
   ] as const) {
-    const candidate = structuredClone(starterLessonDocument) as unknown as Record<string, unknown>;
-    candidate.heroPresentation = heroPresentation;
+    const candidate = structuredClone(starterLessonDocument);
+    const titleSection = getTitleSection(candidate);
+    titleSection.presentation = {
+      variant: "immersive-hero",
+      ...(heroPresentation as LessonHeroPresentation),
+    };
     const result = validate(candidate);
     assert.equal(result.ok, false, `${label} (${validationLabel})`);
     if (!result.ok) {
@@ -105,7 +148,8 @@ function expectInvalidHeroPresentation(
 }
 
 function exportedHeroMarkup(html: string) {
-  const start = html.indexOf('<header class="lesson-hero');
+  const openingTag = html.match(/<header\b[^>]*class="lesson-hero[^"]*"[^>]*>/);
+  const start = openingTag?.index ?? -1;
   const end = html.indexOf("</header>", start);
   assert.ok(start >= 0 && end > start, "expected an exported lesson hero");
   return html.slice(start, end + "</header>".length);
@@ -158,87 +202,91 @@ test("publication and draft validation accept the complete hero presentation con
 
   expectInvalidHeroCover(
     { ...SAFE_HERO_COVER, url: "http://covers.example.com/gradient.jpg" },
-    "heroCover.url",
+    "sections[0].presentation.cover.url",
     "HTTP cover",
   );
   expectInvalidHeroCover(
     { ...SAFE_HERO_COVER, url: "javascript:alert(1)" },
-    "heroCover.url",
+    "sections[0].presentation.cover.url",
     "JavaScript cover",
   );
   expectInvalidHeroCover(
     { ...SAFE_HERO_COVER, url: "https://author:secret@covers.example.com/gradient.jpg" },
-    "heroCover.url",
+    "sections[0].presentation.cover.url",
     "credentialed cover",
   );
   expectInvalidHeroCover(
     { ...SAFE_HERO_COVER, url: "not a URL" },
-    "heroCover.url",
+    "sections[0].presentation.cover.url",
     "malformed cover URL",
   );
   expectInvalidHeroCover(
     { ...SAFE_HERO_COVER, focalPosition: "near-right" },
-    "heroCover.focalPosition",
+    "sections[0].presentation.cover.focalPosition",
     "unknown cover focal position",
   );
   expectInvalidHeroCover(
     { ...SAFE_HERO_COVER, overlay: "opaque" },
-    "heroCover.overlay",
+    "sections[0].presentation.cover.overlay",
     "unknown legacy cover overlay",
   );
   expectInvalidHeroCover(
     { url: SAFE_COVER_URL },
-    "heroCover.focalPosition",
+    "sections[0].presentation.cover.focalPosition",
     "missing cover focal position",
   );
 
   expectInvalidHeroPresentation(
     { overlay: "opaque", showPattern: true, showMotif: true },
-    "heroPresentation.overlay",
+    "sections[0].presentation.overlay",
     "unknown presentation overlay",
   );
   expectInvalidHeroPresentation(
     { showPattern: true, showMotif: true },
-    "heroPresentation.overlay",
+    "sections[0].presentation.overlay",
     "missing presentation overlay",
   );
   expectInvalidHeroPresentation(
     { overlay: "balanced", showPattern: "yes", showMotif: true },
-    "heroPresentation.showPattern",
+    "sections[0].presentation.showPattern",
     "non-boolean pattern setting",
   );
   expectInvalidHeroPresentation(
     { overlay: "balanced", showMotif: true },
-    "heroPresentation.showPattern",
+    "sections[0].presentation.showPattern",
     "missing pattern setting",
   );
   expectInvalidHeroPresentation(
     { overlay: "balanced", showPattern: true, showMotif: null },
-    "heroPresentation.showMotif",
+    "sections[0].presentation.showMotif",
     "non-boolean motif setting",
   );
   expectInvalidHeroPresentation(
     { overlay: "balanced", showPattern: true },
-    "heroPresentation.showMotif",
+    "sections[0].presentation.showMotif",
     "missing motif setting",
   );
 
-  assert.equal("heroCover" in starterLessonDocument, false);
-  assert.equal("heroPresentation" in starterLessonDocument, false);
+  const starterTitle = getTitleSection(starterLessonDocument);
+  assert.equal(starterTitle.presentation.cover, undefined);
+  assert.deepEqual(
+    {
+      overlay: starterTitle.presentation.overlay,
+      showPattern: starterTitle.presentation.showPattern,
+      showMotif: starterTitle.presentation.showMotif,
+    },
+    DEFAULT_LESSON_HERO_PRESENTATION,
+  );
+  assert.equal(validateLessonDocument(starterLessonDocument).ok, true);
+  assert.equal(validateLessonDraft(starterLessonDocument).ok, true);
 
-  const oldDocument = structuredClone(starterLessonDocument);
-  delete oldDocument.heroCover;
-  delete oldDocument.heroPresentation;
-  assert.equal(validateLessonDocument(oldDocument).ok, true);
-  assert.equal(validateLessonDraft(oldDocument).ok, true);
-
-  const legacyDocument = lessonWithHero(LEGACY_STRONG_HERO_COVER);
-  assert.equal("heroPresentation" in legacyDocument, false);
-  assert.equal(validateLessonDocument(legacyDocument).ok, true);
-  assert.equal(validateLessonDraft(legacyDocument).ok, true);
+  const legacyOverlayResolvedIntoSection = lessonWithHero(LEGACY_STRONG_HERO_COVER);
+  assert.equal(getTitleSection(legacyOverlayResolvedIntoSection).presentation.overlay, "strong");
+  assert.equal(validateLessonDocument(legacyOverlayResolvedIntoSection).ok, true);
+  assert.equal(validateLessonDraft(legacyOverlayResolvedIntoSection).ok, true);
 });
 
-test("portable JSON and local recovery round-trip canonical and legacy hero settings", () => {
+test("portable JSON and local recovery round-trip canonical title section settings", () => {
   const presentation: HeroPresentation = {
     overlay: "off",
     showPattern: false,
@@ -248,46 +296,35 @@ test("portable JSON and local recovery round-trip canonical and legacy hero sett
   const portable = parseLessonJson(JSON.stringify(document));
   assert.equal(portable.ok, true);
   if (portable.ok) {
-    assert.deepEqual(portable.document.heroCover, SAFE_HERO_COVER);
-    assert.deepEqual(portable.document.heroPresentation, presentation);
+    const title = getTitleSection(portable.document);
+    assert.deepEqual(title.presentation.cover, SAFE_HERO_COVER);
+    assert.deepEqual(
+      {
+        overlay: title.presentation.overlay,
+        showPattern: title.presentation.showPattern,
+        showMotif: title.presentation.showMotif,
+      },
+      presentation,
+    );
   }
 
   const savedAt = "2026-07-30T02:00:00.000Z";
   const recovered = parseLessonDraft(serializeLessonDraft(document, savedAt));
   assert.equal(recovered.ok, true);
   if (recovered.ok) {
-    assert.deepEqual(recovered.document.heroCover, SAFE_HERO_COVER);
-    assert.deepEqual(recovered.document.heroPresentation, presentation);
+    const title = getTitleSection(recovered.document);
+    assert.deepEqual(title.presentation.cover, SAFE_HERO_COVER);
+    assert.equal(title.presentation.overlay, presentation.overlay);
+    assert.equal(title.presentation.showPattern, presentation.showPattern);
+    assert.equal(title.presentation.showMotif, presentation.showMotif);
     assert.equal(recovered.savedAt, savedAt);
-  }
-
-  const legacyDocument = lessonWithHero(LEGACY_STRONG_HERO_COVER);
-  const legacyRecovered = parseLessonDraft(serializeLessonDraft(legacyDocument, savedAt));
-  assert.equal(legacyRecovered.ok, true);
-  if (legacyRecovered.ok) {
-    assert.deepEqual(legacyRecovered.document.heroCover, LEGACY_STRONG_HERO_COVER);
-    assert.equal("heroPresentation" in legacyRecovered.document, false);
-  }
-
-  const oldDocument = structuredClone(starterLessonDocument);
-  delete oldDocument.heroCover;
-  delete oldDocument.heroPresentation;
-  const oldRecovered = parseLessonDraft(serializeLessonDraft(oldDocument, savedAt));
-  assert.equal(oldRecovered.ok, true);
-  if (oldRecovered.ok) {
-    assert.equal("heroCover" in oldRecovered.document, false);
-    assert.equal("heroPresentation" in oldRecovered.document, false);
   }
 });
 
-test("lesson section pages render safe cover layers from canonical presentation", () => {
-  const safeHtml = renderToStaticMarkup(
-    <LessonSectionPages
-      title={starterLessonDocument.title}
-      brief={starterLessonDocument.brief}
-      heroCover={SAFE_HERO_COVER}
-      heroPresentation={STRONG_HERO_PRESENTATION}
-    />,
+test("the canonical title section renders safe cover layers in the lesson canvas", () => {
+  const safeHtml = renderLessonCanvas(
+    lessonWithHero(SAFE_HERO_COVER, STRONG_HERO_PRESENTATION),
+    "preview",
   );
   const coverElement = safeHtml.match(/<img[^>]*lesson-hero-cover[^>]*>/)?.[0];
   assert.ok(coverElement, "expected a dedicated hero cover image");
@@ -300,91 +337,59 @@ test("lesson section pages render safe cover layers from canonical presentation"
   assert.match(safeHtml, /lesson-hero-pattern/);
   assert.match(safeHtml, /lesson-hero-mark/);
 
-  const offHtml = renderToStaticMarkup(
-    <LessonSectionPages
-      title={starterLessonDocument.title}
-      brief={starterLessonDocument.brief}
-      heroCover={SAFE_HERO_COVER}
-      heroPresentation={{ overlay: "off", showPattern: true, showMotif: true }}
-    />,
+  const offHtml = renderLessonCanvas(
+    lessonWithHero(SAFE_HERO_COVER, { overlay: "off", showPattern: true, showMotif: true }),
+    "preview",
   );
   assert.match(offHtml, /<img[^>]*lesson-hero-cover/);
   assert.doesNotMatch(offHtml, /lesson-hero-cover-scrim/);
   assert.match(offHtml, /lesson-hero-pattern/);
   assert.match(offHtml, /lesson-hero-mark/);
 
-  const undecoratedHtml = renderToStaticMarkup(
-    <LessonSectionPages
-      title={starterLessonDocument.title}
-      brief={starterLessonDocument.brief}
-      heroCover={SAFE_HERO_COVER}
-      heroPresentation={{ overlay: "balanced", showPattern: false, showMotif: false }}
-    />,
+  const undecoratedHtml = renderLessonCanvas(
+    lessonWithHero(SAFE_HERO_COVER, { overlay: "balanced", showPattern: false, showMotif: false }),
+    "preview",
   );
   assert.doesNotMatch(undecoratedHtml, /lesson-hero-pattern/);
   assert.doesNotMatch(undecoratedHtml, /lesson-hero-mark/);
 
-  const legacyHtml = renderToStaticMarkup(
-    <LessonSectionPages
-      title={starterLessonDocument.title}
-      brief={starterLessonDocument.brief}
-      heroCover={LEGACY_STRONG_HERO_COVER}
-    />,
+  const legacyHtml = renderLessonCanvas(
+    lessonWithHero(LEGACY_STRONG_HERO_COVER),
+    "preview",
   );
   assert.match(legacyHtml, /lesson-hero-cover-scrim[^>]*cover-overlay-strong/);
   assert.match(legacyHtml, /lesson-hero-pattern/);
   assert.match(legacyHtml, /lesson-hero-mark/);
 
-  const unsafeHtml = renderToStaticMarkup(
-    <LessonSectionPages
-      title={starterLessonDocument.title}
-      brief={starterLessonDocument.brief}
-      heroCover={{ ...SAFE_HERO_COVER, url: "javascript:alert(1)" }}
-      heroPresentation={STRONG_HERO_PRESENTATION}
-    />,
+  const unsafeHtml = renderLessonCanvas(
+    lessonWithHero({ ...SAFE_HERO_COVER, url: "javascript:alert(1)" }, STRONG_HERO_PRESENTATION),
+    "preview",
   );
   assert.doesNotMatch(unsafeHtml, /<img[^>]*lesson-hero-cover|background-image:|javascript:/);
 });
 
 test("lesson title selection affordance exists only in Build mode", () => {
-  const buildHtml = renderToStaticMarkup(
-    <LessonSectionPages
-      title={starterLessonDocument.title}
-      brief={starterLessonDocument.brief}
-      mode="build"
-      heroSelected
-      onSelectHero={() => undefined}
-      heroPresentation={DEFAULT_LESSON_HERO_PRESENTATION}
-    />,
-  );
-  assert.match(buildHtml, /data-section-select="hero"/);
+  const titleSection = getTitleSection(starterLessonDocument);
+  const buildHtml = renderLessonCanvas(starterLessonDocument, "build", titleSection.id);
+  assert.match(buildHtml, />Title settings<\/button>/);
   assert.match(buildHtml, /aria-pressed="true"/);
   assert.match(buildHtml, /data-section-selected="true"/);
 
-  const previewHtml = renderToStaticMarkup(
-    <LessonSectionPages
-      title={starterLessonDocument.title}
-      brief={starterLessonDocument.brief}
-      mode="preview"
-      heroSelected
-      onSelectHero={() => undefined}
-      heroPresentation={DEFAULT_LESSON_HERO_PRESENTATION}
-    />,
-  );
-  assert.doesNotMatch(previewHtml, /data-section-select="hero"/);
+  const previewHtml = renderLessonCanvas(starterLessonDocument, "preview", titleSection.id);
+  assert.doesNotMatch(previewHtml, />Title settings<\/button>/);
   assert.doesNotMatch(previewHtml, /data-section-selected=/);
-  assert.doesNotMatch(previewHtml, /aria-pressed=/);
 });
 
 test("the title-page inspector exposes exact image and presentation controls", () => {
+  const document = lessonWithHero(SAFE_HERO_COVER, {
+    overlay: "off",
+    showPattern: false,
+    showMotif: true,
+  });
   const html = renderToStaticMarkup(
     <TitlePageInspector
-      title={starterLessonDocument.title}
-      heroCover={SAFE_HERO_COVER}
-      heroPresentation={{ overlay: "off", showPattern: false, showMotif: true }}
-      onTitleChange={() => undefined}
-      onHeroCoverChange={() => undefined}
-      onHeroPresentationChange={() => undefined}
+      section={getTitleSection(document)}
+      onSectionChange={() => undefined}
       onClose={() => undefined}
     />,
   );
@@ -416,7 +421,7 @@ test("the title-page inspector exposes exact image and presentation controls", (
   assert.match(html, /<button[^>]*>Remove image<\/button>/);
 });
 
-test("standalone export resolves off, decoration toggles, legacy overlays, and CSP", () => {
+test("standalone export uses canonical title cover settings and scopes CSP", () => {
   const visible = createLessonHtmlExport(
     lessonWithHero(SAFE_HERO_COVER, STRONG_HERO_PRESENTATION),
   );
@@ -442,12 +447,6 @@ test("standalone export resolves off, decoration toggles, legacy overlays, and C
   assert.doesNotMatch(offHero, /lesson-hero-mark/);
   assert.match(off.html, /img-src https:\/\/covers\.example\.com(?: |;)/);
 
-  const legacy = createLessonHtmlExport(lessonWithHero(LEGACY_STRONG_HERO_COVER));
-  const legacyHero = exportedHeroMarkup(legacy.html);
-  assert.match(legacyHero, /lesson-hero-cover-scrim[^>]*cover-overlay-strong/);
-  assert.match(legacyHero, /lesson-hero-pattern/);
-  assert.match(legacyHero, /lesson-hero-mark/);
-
   const unsafeDocument = lessonWithHero(
     { ...SAFE_HERO_COVER, url: "javascript:alert(1)" },
     STRONG_HERO_PRESENTATION,
@@ -456,10 +455,7 @@ test("standalone export resolves off, decoration toggles, legacy overlays, and C
   assert.doesNotMatch(unsafe.html, /javascript:alert/);
   assert.ok(unsafe.warnings.some((warning) => /cover/i.test(warning)));
 
-  const oldDocument = structuredClone(starterLessonDocument);
-  delete oldDocument.heroCover;
-  delete oldDocument.heroPresentation;
-  const withoutCover = createLessonHtmlExport(oldDocument);
+  const withoutCover = createLessonHtmlExport(starterLessonDocument);
   assert.equal(withoutCover.warnings.some((warning) => /cover/i.test(warning)), false);
 });
 
@@ -474,16 +470,16 @@ test("uploaded covers validate, retain file metadata, and obey the lesson recove
 
   const portable = parseLessonJson(JSON.stringify(uploaded));
   assert.equal(portable.ok, true);
-  if (portable.ok) assert.equal(portable.document.heroCover?.fileName, "gradient-cover.png");
+  if (portable.ok) assert.equal(getTitleSection(portable.document).presentation.cover?.fileName, "gradient-cover.png");
 
   expectInvalidHeroCover(
     { url: EMBEDDED_PNG, focalPosition: "center", fileName: 42 },
-    "heroCover.fileName",
+    "sections[0].presentation.cover.fileName",
     "non-string upload file name",
   );
   expectInvalidHeroCover(
     { url: "data:image/svg+xml;base64,PHN2Zz4=", focalPosition: "center" },
-    "heroCover.url",
+    "sections[0].presentation.cover.url",
     "SVG upload",
   );
 
@@ -505,12 +501,12 @@ test("uploaded covers validate, retain file metadata, and obey the lesson recove
   if (!draft.ok) assert.ok(draft.errors.some((error) => error.includes("portable JSON budget")));
 });
 
-test("outcomes render every authored chunk in Build and one learner page in Preview", () => {
-  const brief = {
-    ...starterLessonDocument.brief,
-    outcomes: ["Outcome Alpha", "Outcome Beta", "Outcome Gamma", "Outcome Delta", "Outcome Epsilon"],
-  };
+test("outcomes keep every learner page mounted while hiding inactive Preview chunks", () => {
+  const document = structuredClone(starterLessonDocument);
+  document.title = "Chunked outcomes";
+  document.brief.outcomes = ["Outcome Alpha", "Outcome Beta", "Outcome Gamma", "Outcome Delta", "Outcome Epsilon"];
   const presentation = {
+    variant: "outcome-overview" as const,
     mode: "chunked" as const,
     itemsPerPage: 2,
     image: {
@@ -523,85 +519,146 @@ test("outcomes render every authored chunk in Build and one learner page in Prev
       { outcomeIndex: 1, label: "Unsafe destination", url: "javascript:alert(1)" },
     ],
   };
+  const outcomesSection = getOutcomesSection(document);
+  outcomesSection.presentation = presentation;
 
-  const buildHtml = renderToStaticMarkup(<LessonSectionPages
-    title="Chunked outcomes"
-    brief={brief}
-    outcomesPresentation={presentation}
-    mode="build"
-    selectedSection="outcomes"
-    onSelectSection={() => undefined}
-  />);
-  assert.equal((buildHtml.match(/class="section-chunk-boundary"/g) ?? []).length, 3);
-  for (const outcome of brief.outcomes) assert.match(buildHtml, new RegExp(outcome));
+  const buildHtml = renderLessonCanvas(document, "build", outcomesSection.id);
+  const outcomesStart = buildHtml.lastIndexOf("<section", buildHtml.indexOf(`data-section-id="${outcomesSection.id}"`));
+  const contentStart = buildHtml.lastIndexOf("<section", buildHtml.indexOf('data-section-id="section-content"'));
+  const buildOutcomesMarkup = buildHtml.slice(outcomesStart, contentStart);
+  assert.equal((buildOutcomesMarkup.match(/class="section-chunk-boundary"/g) ?? []).length, 3);
+  for (const outcome of document.brief.outcomes) assert.match(buildHtml, new RegExp(outcome));
   assert.match(buildHtml, /outcomes-image-left/);
   assert.match(buildHtml, /src="https:\/\/images\.example\.com\/outcomes\.jpg"/);
   assert.match(buildHtml, /alt="A coordinate grid prepared for the lesson"/);
   assert.match(buildHtml, /href="https:\/\/curriculum\.example\.com\/ma4"/);
   assert.doesNotMatch(buildHtml, /javascript:|Unsafe destination/);
-  const outcomesOpeningTag = buildHtml.match(/<section class="lesson-section-page lesson-outcomes-page[^>]*>/)?.[0];
+  const outcomesOpeningTag = buildHtml.match(/<section\b[^>]*class="lesson-section-page lesson-outcomes-page[^>]*>/)?.[0];
   assert.ok(outcomesOpeningTag);
   assert.doesNotMatch(outcomesOpeningTag, /role="button"|tabindex=/i);
   assert.match(buildHtml, />Outcome settings<\/button>/);
 
-  const previewHtml = renderToStaticMarkup(<LessonSectionPages
-    title="Chunked outcomes"
-    brief={brief}
-    outcomesPresentation={presentation}
-    mode="preview"
-  />);
-  assert.match(previewHtml, /Outcome Alpha/);
-  assert.match(previewHtml, /Outcome Beta/);
-  assert.doesNotMatch(previewHtml, /Outcome Gamma|Outcome Delta|Outcome Epsilon/);
+  const previewHtml = renderLessonCanvas(document, "preview");
+  for (const outcome of document.brief.outcomes) assert.match(previewHtml, new RegExp(outcome));
+  const previewChunks = previewHtml.match(/<section class="lesson-outcomes-chunk"[^>]*>/g) ?? [];
+  assert.equal(previewChunks.length, 3);
+  assert.doesNotMatch(previewChunks[0], /hidden=/);
+  assert.match(previewChunks[1], /hidden=""/);
+  assert.match(previewChunks[2], /hidden=""/);
   assert.match(previewHtml, /Page 1 of 3/);
-  assert.doesNotMatch(previewHtml, /Outcome settings|data-section-select="outcomes"/);
+  assert.doesNotMatch(previewHtml, /Outcome settings|data-section-selected=/);
 });
 
-test("content pacing keeps every block editable in Build and limits Preview to the active page", () => {
+test("content pacing follows canonical section order and preserves hidden question pages in Preview", () => {
   const template = starterLessonDocument.blocks.find((block) => block.kind === "text");
+  const questionTemplate = starterLessonDocument.blocks.find((block) => block.kind === "question");
   assert.ok(template?.kind === "text");
-  const blocks = Array.from({ length: 5 }, (_, index) => ({
+  assert.ok(questionTemplate?.kind === "question");
+  const textBlocks = Array.from({ length: 4 }, (_, index) => ({
     ...template,
     id: `runtime-block-${index + 1}`,
     title: `Runtime block ${index + 1}`,
     body: `Runtime body ${index + 1}`,
   }));
-  const commonProps = {
-    title: "Runtime lesson",
-    blocks,
-    assets: starterLessonDocument.assets,
-    brief: starterLessonDocument.brief,
-    theme: starterLessonDocument.theme,
-    contentPresentation: { mode: "chunked" as const, itemsPerPage: 2, layout: "cards" as const },
-    currentLesson: 3,
-    settingsOpen: true,
-    onSelectSection: () => undefined,
-    onSelectBlock: () => undefined,
-    onSetBlocks: () => undefined,
-    onSelectLesson: () => undefined,
-    onOpenOutline: () => undefined,
-    onOpenSettings: () => undefined,
-    onOpenBlockLibrary: () => undefined,
+  const question = {
+    ...questionTemplate,
+    id: "runtime-block-5",
+    title: "Runtime block 5 question",
+    body: "Runtime question body",
   };
+  const blocks = [...textBlocks, question];
+  const document = structuredClone(starterLessonDocument);
+  document.title = "Runtime lesson";
+  document.blocks = blocks;
+  const contentSection = document.sections.find((section) => section.type === "content");
+  assert.ok(contentSection?.type === "content");
+  contentSection.presentation = {
+    ...contentSection.presentation,
+    mode: "chunked",
+    itemsPerPage: 2,
+    layout: "cards",
+  };
+  contentSection.blockIds = [
+    "runtime-block-3",
+    "runtime-block-1",
+    "runtime-block-5",
+    "runtime-block-2",
+    "runtime-block-4",
+  ];
+  const orderedBlocks = resolveSectionBlocks(document, contentSection);
+  assert.deepEqual(orderedBlocks.map((block) => block.id), contentSection.blockIds);
 
-  const buildHtml = renderToStaticMarkup(<LessonCanvas {...commonProps} mode="build" selectedSection="content" />);
-  assert.equal((buildHtml.match(/class="section-chunk-boundary"/g) ?? []).length, 3);
+  const buildHtml = renderLessonCanvas(document, "build", contentSection.id);
+  const contentStart = buildHtml.lastIndexOf("<section", buildHtml.indexOf(`data-section-id="${contentSection.id}"`));
+  const buildContentMarkup = buildHtml.slice(contentStart);
+  assert.equal((buildContentMarkup.match(/class="section-chunk-boundary"/g) ?? []).length, 3);
   for (const block of blocks) assert.match(buildHtml, new RegExp(block.title));
+  const authoredOrder = contentSection.blockIds.map((blockId) => buildHtml.indexOf(`id="${blockId}"`));
+  assert.deepEqual(authoredOrder, [...authoredOrder].sort((left, right) => left - right));
   assert.match(buildHtml, /content-layout-cards/);
   assert.match(buildHtml, />Section settings<\/button>/);
-  const contentOpeningTag = buildHtml.match(/<section class="lesson-teaching-section[^>]*>/)?.[0];
+  assert.match(buildHtml, /data-section-id="section-content"[^>]*data-section-selected="true"/);
+  const contentOpeningTag = buildHtml.match(/<section\b[^>]*class="lesson-teaching-section[^>]*>/)?.[0];
   assert.ok(contentOpeningTag);
   assert.doesNotMatch(contentOpeningTag, /role="button"|tabindex=/i);
 
-  const previewHtml = renderToStaticMarkup(<LessonCanvas {...commonProps} mode="preview" />);
-  assert.match(previewHtml, /Runtime block 1/);
-  assert.match(previewHtml, /Runtime block 2/);
-  assert.doesNotMatch(previewHtml, /Runtime block 3|Runtime block 4|Runtime block 5/);
+  const previewHtml = renderLessonCanvas(document, "preview");
+  for (const block of blocks) assert.match(previewHtml, new RegExp(block.title));
+  const previewChunks = previewHtml.match(/<section class="lesson-content-chunk"[^>]*>[\s\S]*?<\/section>/g) ?? [];
+  assert.equal(previewChunks.length, 3);
+  assert.doesNotMatch(previewChunks[0], /hidden=/);
+  assert.match(previewChunks[1], /hidden=""/);
+  assert.match(previewChunks[1], /runtime-block-5/);
+  assert.match(previewChunks[1], /question-form|question-response/);
+  assert.match(previewChunks[2], /hidden=""/);
   assert.match(previewHtml, /Page 1 of 3/);
-  assert.doesNotMatch(previewHtml, />Section settings<\/button>|data-section-select="content"/);
+  assert.doesNotMatch(previewHtml, />Section settings<\/button>|data-section-selected=/);
 
-  assert.equal(getContentPageForBlock(blocks, "runtime-block-5", commonProps.contentPresentation), 2);
-  assert.equal(getContentPageForBlock(blocks, "missing", commonProps.contentPresentation), null);
+  assert.equal(getContentPageForBlock(orderedBlocks, "runtime-block-5", contentSection.presentation), 1);
+  assert.equal(getContentPageForBlock(orderedBlocks, "missing", contentSection.presentation), null);
+});
+
+test("the canvas renders every persisted section role in its authored order", () => {
+  const document = structuredClone(starterLessonDocument);
+  const title = getTitleSection(document);
+  const outcomes = getOutcomesSection(document);
+  const content = document.sections.find((section) => section.type === "content");
+  assert.ok(content?.type === "content");
+  content.title = "Explain the gradient";
+
+  const questionId = document.blocks.find((block) => block.kind === "question")?.id;
+  const calloutId = document.blocks.find((block) => block.kind === "callout")?.id;
+  assert.ok(questionId);
+  assert.ok(calloutId);
+  content.blockIds = content.blockIds.filter((blockId) => blockId !== questionId && blockId !== calloutId);
+
+  const transition = createDefaultLessonSection("transition", "section-transition-runtime");
+  transition.title = "From explanation to practice";
+  transition.body = "Now apply the gradient rule yourself.";
+  const practice = createDefaultLessonSection("practice", "section-practice-runtime");
+  practice.title = "Guided practice";
+  practice.body = "Calculate before checking your response.";
+  practice.blockIds = [questionId];
+  const recap = createDefaultLessonSection("recap", "section-recap-runtime");
+  recap.title = "Gradient recap";
+  recap.body = "Keep rise, run and sign together.";
+  recap.blockIds = [calloutId];
+  const completion = createDefaultLessonSection("completion", "section-completion-runtime");
+  completion.title = "Lesson complete";
+  completion.body = "You can now calculate and explain gradient.";
+  document.sections = [title, outcomes, transition, content, practice, recap, completion];
+
+  const html = renderLessonCanvas(document, "preview");
+  const authoredIds = document.sections.map((section) => section.id);
+  const renderedPositions = authoredIds.map((sectionId) => html.indexOf(`data-section-id="${sectionId}"`));
+  assert.ok(renderedPositions.every((position) => position >= 0));
+  assert.deepEqual(renderedPositions, [...renderedPositions].sort((left, right) => left - right));
+  assert.match(html, /lesson-transition-page/);
+  assert.match(html, /lesson-practice-section/);
+  assert.match(html, /lesson-recap-section/);
+  assert.match(html, /lesson-completion-page/);
+  assert.match(html, /Section 1 of 7/);
+  assert.match(html, /<progress[^>]*value="1"[^>]*max="7"/);
 });
 
 test("removing an outcome reindexes its syllabus links in the same structure update", () => {
@@ -626,11 +683,11 @@ test("removing an outcome reindexes its syllabus links in the same structure upd
 
 test("authoring image replacement budget counts hero, outcomes, and image blocks", () => {
   const document = structuredClone(starterLessonDocument);
-  document.heroCover = { url: EMBEDDED_PNG, focalPosition: "center" };
-  document.outcomesPresentation = {
-    mode: "scroll",
-    itemsPerPage: 3,
-    image: { url: EMBEDDED_PNG, altText: "Grid", placement: "right" },
+  getTitleSection(document).presentation.cover = { url: EMBEDDED_PNG, focalPosition: "center" };
+  getOutcomesSection(document).presentation.image = {
+    url: EMBEDDED_PNG,
+    altText: "Grid",
+    placement: "right",
   };
   const imageAsset = document.assets.find((asset) => asset.kind === "image");
   assert.ok(imageAsset);
@@ -642,7 +699,7 @@ test("authoring image replacement budget counts hero, outcomes, and image blocks
   Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(padded);
   const largeSource = `data:image/png;base64,${padded.toString("base64")}`;
   const largeDocument = structuredClone(starterLessonDocument);
-  largeDocument.heroCover = { url: largeSource, focalPosition: "center" };
+  getTitleSection(largeDocument).presentation.cover = { url: largeSource, focalPosition: "center" };
   assert.equal(lessonImageReplacementFitsBudget(largeDocument, largeSource, largeSource), true);
   assert.equal(lessonImageReplacementFitsBudget(largeDocument, undefined, largeSource), false);
 });

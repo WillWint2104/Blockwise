@@ -32,7 +32,7 @@ test("server-renders the Blockwise authoring shell", async () => {
   assert.match(html, /BLOCKWISE LESSON/);
   assert.match(html, /Gradient and change/);
   assert.match(html, /Restoring\.\.\./);
-  assert.match(html, /Schema 1\.1/);
+  assert.match(html, /Schema 1\.2/);
   assert.match(html, /AI lesson/);
   assert.match(html, /Ready to test in Preview/);
   assert.match(html, /aria-label="Undo"/);

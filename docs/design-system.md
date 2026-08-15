@@ -22,7 +22,7 @@ The default rhythm is spacious introduction, focused explanation, purposeful cha
 
 | Section type | Default presentation | Blocks | Allowed block kinds |
 | --- | --- | --- | --- |
-| `hero` | `immersive-hero` | No | None |
+| `title` | `immersive-hero` | No | None |
 | `outcomes` | `outcome-overview` | No | None |
 | `transition` | `chapter-transition` | No | None |
 | `content` | `editorial-flow` | Yes | `text`, `callout`, `image`, `video`, `iframe`, `code`, `button`, `question` |
@@ -30,9 +30,9 @@ The default rhythm is spacious introduction, focused explanation, purposeful cha
 | `recap` | `summary` | Yes | `text`, `callout`, `image`, `button`, `question` |
 | `completion` | `celebration` | No | None |
 
-The designed roles are `hero`, `outcomes`, `transition`, and `completion`. The block-authored roles are `content`, `practice`, and `recap`.
+The designed roles are `title`, `outcomes`, `transition`, and `completion`. The block-authored roles are `content`, `practice`, and `recap`.
 
-- **Hero:** establishes lesson identity, subject, tone, duration, and a clear start action. It is immersive but must not delay access to learning.
+- **Title:** establishes lesson identity, subject, tone, duration, and a clear start action. It is immersive but must not delay access to learning.
 - **Outcomes:** presents a short, scannable promise of what the learner will know or do. Outcomes are structured section content, not repeated callout blocks.
 - **Transition:** introduces a meaningful new phase and provides visual breathing room. Do not add one merely to decorate every section.
 - **Content:** develops one idea through explanation, media, examples, and checks. It should read as a continuous editorial composition.
@@ -52,7 +52,7 @@ Outcomes and block-authored content share a small, registered pacing contract:
 
 `itemsPerPage` is a whole number from 1 to 12. Build mode keeps every item visible and marks page boundaries so authors can edit the complete section. Preview and standalone HTML show Previous and Next controls for multi-page `chunked` and `single` sections. Pacing changes how content is revealed, not its stored order, accessibility, or meaning. Omitted legacy settings resolve to scrolling; content additionally resolves to the registered `flow` layout.
 
-Lesson JSON stores these choices in `outcomesPresentation` (`mode`, `itemsPerPage`) and `contentPresentation` (`mode`, `itemsPerPage`, `layout`). These optional top-level objects are resolved to backward-compatible defaults before Build, Preview, validation, or export uses them.
+Lesson schema `1.2` stores these choices on each section's `presentation`. Outcomes store `mode` and `itemsPerPage`; every `content`, `practice`, or `recap` section stores its own `mode`, `itemsPerPage`, and `layout`. Section IDs are stable, and `blockIds` are the sole membership and ordering authority. Schema 1.0 and 1.1 documents migrate deterministically into title, outcomes, and content sections; deprecated top-level presentation fields are read during migration and then removed.
 
 The content layouts `flow`, `cards`, and `spotlight` are controlled compositions, not permission for arbitrary styling. They must preserve the same document order, readable width, keyboard order, and responsive collapse.
 
@@ -62,17 +62,17 @@ Outcomes remain structured section content. An outcomes section may add one info
 
 Each outcome may also provide one labelled syllabus reference. The reference is attached by outcome index, must use credential-free HTTPS, and opens the official source in a new tab with an explicit accessibility cue. Incomplete or unsafe references remain authoring work and are omitted from learner export.
 
-The outcomes data contract adds optional `image` (`url`, optional `fileName`, `altText`, `placement`) and `syllabusLinks` entries (`outcomeIndex`, `label`, `url`) inside `outcomesPresentation`.
+The outcomes section's `presentation` may contain optional `image` (`url`, optional `fileName`, `altText`, `placement`) and `syllabusLinks` entries (`outcomeIndex`, `label`, `url`).
 
 ### Lesson title presentation
 
-A lesson may provide one optional `heroCover` for the designed title hero. The cover is section-level presentation, never a lesson block and never part of the editable block flow. Its source may be a validated browser-processed PNG, JPEG, or WebP upload embedded in the lesson, or a complete credential-free HTTPS URL. Its focal position must use the registered 3 by 3 grid (`top-left`, `top-center`, `top-right`, `center-left`, `center`, `center-right`, `bottom-left`, `bottom-center`, or `bottom-right`). Unsafe, incomplete, or unsupported values are omitted and the selected theme's normal hero surface remains visible.
+A title section may provide one optional `presentation.cover`. The cover is section-level presentation, never a lesson block and never part of the editable block flow. Its source may be a validated browser-processed PNG, JPEG, or WebP upload embedded in the lesson, or a complete credential-free HTTPS URL. Its focal position must use the registered 3 by 3 grid (`top-left`, `top-center`, `top-right`, `center-left`, `center`, `center-right`, `bottom-left`, `bottom-center`, or `bottom-right`). Unsafe, incomplete, or unsupported values are omitted and the selected theme's normal title surface remains visible.
 
 The cover image is decorative: learner output renders it with empty alternative text and hides it from assistive technology. Any image that teaches, labels, compares, or otherwise carries learning meaning belongs in an image block with useful alternative text instead.
 
-`heroPresentation` is the canonical title-page presentation contract. It explicitly records the registered overlay (`off`, `soft`, `balanced`, or `strong`) and whether the theme pattern and decorative motif are shown. New authoring changes write this complete object; arbitrary CSS, inline styles, and unregistered presentation values remain unsupported.
+The title section's `presentation` is the canonical title-page contract. It records `variant: "immersive-hero"`, the registered overlay (`off`, `soft`, `balanced`, or `strong`), whether the theme pattern and decorative motif are shown, and the optional cover. Arbitrary CSS, inline styles, and unregistered presentation values remain unsupported.
 
-For backward compatibility, `heroCover.overlay` remains an optional legacy field. Resolution uses `heroPresentation.overlay` first, then the legacy cover overlay, then `balanced`; omitted pattern and motif settings resolve to `true`. Existing schema 1.1 lessons without either field remain valid and retain the established balanced overlay, visible pattern, and visible motif. Build, Preview, and standalone export must resolve and apply the same presentation values, and exported Content Security Policy must allow only the validated cover image origin.
+Legacy `heroCover` and `heroPresentation` values are accepted only by the schema migration boundary. They are copied into the title section, resolved against the established balanced overlay and visible pattern/motif defaults, and omitted from canonical schema 1.2 output. Build, Preview, and standalone export consume only the section value and must apply it identically; exported Content Security Policy allows only the validated cover image origin.
 
 ## Base-block invariants
 

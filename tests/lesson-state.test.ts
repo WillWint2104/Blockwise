@@ -1,7 +1,12 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { validateLessonDraft } from "../app/lesson-draft-validation";
-import type { ButtonBlock, LessonDocument } from "../app/lesson-document";
+import type {
+  ButtonBlock,
+  LessonContentSection,
+  LessonDocument,
+  LessonOutcomesSection,
+} from "../app/lesson-document";
 import {
   BLOCK_SCHEMA_VERSION,
   resolveLessonContentPresentation,
@@ -25,6 +30,18 @@ import {
 } from "../app/question-engine";
 
 const copyLesson = (): LessonDocument => structuredClone(starterLessonDocument);
+
+function getOutcomesSection(document: LessonDocument): LessonOutcomesSection {
+  const section = document.sections.find((candidate): candidate is LessonOutcomesSection => candidate.type === "outcomes");
+  assert.ok(section, "lesson should contain an outcomes section");
+  return section;
+}
+
+function getContentSection(document: LessonDocument): LessonContentSection {
+  const section = document.sections.find((candidate): candidate is LessonContentSection => candidate.type === "content");
+  assert.ok(section, "lesson should contain a content section");
+  return section;
+}
 
 test("coalesces nearby field edits into one undo step", () => {
   const original = copyLesson();
@@ -108,20 +125,28 @@ test("numeric grading distinguishes blank, invalid, correct, and incorrect respo
   assert.equal(parseNumericResponse("-3.5e2"), -350);
 });
 
-test("section presentation stays backward compatible while the starter opts into concise pages", () => {
+test("section presentation defaults remain concise and are persisted on canonical sections", () => {
   assert.deepEqual(resolveLessonOutcomesPresentation(), { mode: "scroll", itemsPerPage: 3 });
   assert.deepEqual(resolveLessonContentPresentation(), { mode: "scroll", itemsPerPage: 3, layout: "flow" });
-  assert.deepEqual(starterLessonDocument.outcomesPresentation, { mode: "chunked", itemsPerPage: 2 });
-  assert.deepEqual(starterLessonDocument.contentPresentation, { mode: "chunked", itemsPerPage: 3, layout: "flow" });
+  const outcomes = getOutcomesSection(starterLessonDocument);
+  const content = getContentSection(starterLessonDocument);
+  assert.deepEqual(outcomes.presentation, {
+    variant: "outcome-overview",
+    mode: "chunked",
+    itemsPerPage: 2,
+  });
+  assert.deepEqual(content.presentation, {
+    variant: "editorial-flow",
+    mode: "chunked",
+    itemsPerPage: 3,
+    layout: "flow",
+  });
 
-  const legacyShape = copyLesson();
-  delete legacyShape.outcomesPresentation;
-  delete legacyShape.contentPresentation;
-  const parsed = parseLessonJson(JSON.stringify(legacyShape));
+  const parsed = parseLessonJson(JSON.stringify(copyLesson()));
   assert.equal(parsed.ok, true);
   if (parsed.ok) {
-    assert.equal(parsed.document.outcomesPresentation, undefined);
-    assert.equal(parsed.document.contentPresentation, undefined);
+    assert.deepEqual(getOutcomesSection(parsed.document).presentation, outcomes.presentation);
+    assert.deepEqual(getContentSection(parsed.document).presentation, content.presentation);
   }
 });
 
@@ -129,7 +154,8 @@ test("validates outcomes media, placement, syllabus destinations, and pacing", (
   for (const placement of ["top", "left", "right", "background"] as const) {
     const lesson = copyLesson();
     lesson.brief.outcomes.push("Connect gradient to a real-world rate of change.");
-    lesson.outcomesPresentation = {
+    getOutcomesSection(lesson).presentation = {
+      variant: "outcome-overview",
       mode: "chunked",
       itemsPerPage: 2,
       image: {
@@ -143,7 +169,12 @@ test("validates outcomes media, placement, syllabus destinations, and pacing", (
         url: "https://curriculum.example.edu/mathematics/gradient",
       }],
     };
-    lesson.contentPresentation = { mode: "single", itemsPerPage: 1, layout: "spotlight" };
+    getContentSection(lesson).presentation = {
+      variant: "editorial-flow",
+      mode: "single",
+      itemsPerPage: 1,
+      layout: "spotlight",
+    };
     assert.equal(validateLessonDocument(lesson).ok, true, placement);
     assert.equal(validateLessonDraft(lesson).ok, true, placement);
   }
@@ -151,7 +182,8 @@ test("validates outcomes media, placement, syllabus destinations, and pacing", (
 
 test("keeps incomplete outcome alt text recoverable but rejects unsafe publication settings", () => {
   const draft = copyLesson();
-  draft.outcomesPresentation = {
+  getOutcomesSection(draft).presentation = {
+    variant: "outcome-overview",
     mode: "single",
     itemsPerPage: 1,
     image: {
@@ -165,25 +197,25 @@ test("keeps incomplete outcome alt text recoverable but rejects unsafe publicati
   assert.equal(publication.ok, false);
   if (!publication.ok) assert.ok(publication.errors.some((error) => error.includes("altText")));
 
-  const invalidCases: Array<[string, (candidate: Record<string, unknown>) => void]> = [
-    ["mode", (candidate) => { (candidate.outcomesPresentation as Record<string, unknown>).mode = "carousel"; }],
-    ["itemsPerPage", (candidate) => { (candidate.contentPresentation as Record<string, unknown>).itemsPerPage = 13; }],
+  const invalidCases: Array<[string, (candidate: LessonDocument) => void]> = [
+    ["mode", (candidate) => { (getOutcomesSection(candidate).presentation as unknown as Record<string, unknown>).mode = "carousel"; }],
+    ["itemsPerPage", (candidate) => { (getContentSection(candidate).presentation as unknown as Record<string, unknown>).itemsPerPage = 13; }],
     ["placement", (candidate) => {
-      (candidate.outcomesPresentation as Record<string, unknown>).image = {
+      (getOutcomesSection(candidate).presentation as unknown as Record<string, unknown>).image = {
         url: "https://cdn.example.com/outcomes.webp",
         altText: "Outcome diagram",
         placement: "centre",
       };
     }],
     ["outcomeIndex", (candidate) => {
-      (candidate.outcomesPresentation as Record<string, unknown>).syllabusLinks = [{
+      (getOutcomesSection(candidate).presentation as unknown as Record<string, unknown>).syllabusLinks = [{
         outcomeIndex: 99,
         label: "View syllabus",
         url: "https://curriculum.example.edu/outcome",
       }];
     }],
     ["secure", (candidate) => {
-      (candidate.outcomesPresentation as Record<string, unknown>).syllabusLinks = [{
+      (getOutcomesSection(candidate).presentation as unknown as Record<string, unknown>).syllabusLinks = [{
         outcomeIndex: 0,
         label: "View syllabus",
         url: "http://curriculum.example.edu/outcome",
@@ -191,7 +223,7 @@ test("keeps incomplete outcome alt text recoverable but rejects unsafe publicati
     }],
   ];
   for (const [expected, mutate] of invalidCases) {
-    const candidate = structuredClone(starterLessonDocument) as unknown as Record<string, unknown>;
+    const candidate = copyLesson();
     mutate(candidate);
     const result = validateLessonDocument(candidate);
     assert.equal(result.ok, false, expected);
@@ -221,6 +253,7 @@ test("button blocks keep incomplete drafts recoverable and require publishable p
     }],
   };
   lesson.blocks.push(button);
+  getContentSection(lesson).blockIds.push(button.id);
   assert.equal(validateLessonDocument(lesson).ok, true);
 
   button.label = "";

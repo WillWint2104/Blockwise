@@ -1,4 +1,4 @@
-import type { LessonBlock, LessonDocument } from "./lesson-document";
+import type { LessonBlock, LessonDocument, LessonSection } from "./lesson-document";
 import { validateLessonDocument } from "./lesson-document";
 
 export type PublishIssueSeverity = "blocking" | "advisory";
@@ -63,20 +63,30 @@ function blockFromError(document: LessonDocument, error: string): LessonBlock | 
   if (match) return document.blocks[Number(match[1])];
   const assetMatch = error.match(/^assets\[(\d+)]/);
   const asset = assetMatch ? document.assets[Number(assetMatch[1])] : undefined;
+  const unassignedBlockId = error.match(/^blocks\.(.+?) must be assigned/)?.[1];
+  if (unassignedBlockId) return document.blocks.find((block) => block.id === unassignedBlockId);
   return asset
     ? document.blocks.find((block) =>
         (block.kind === "image" || block.kind === "video") && block.assetId === asset.id)
     : undefined;
 }
 
+function sectionFromError(document: LessonDocument, error: string): LessonSection | undefined {
+  const match = error.match(/^sections\[(\d+)]/);
+  return match ? document.sections[Number(match[1])] : undefined;
+}
+
 function groupForValidationError(
   document: LessonDocument,
   error: string,
 ): PublishIssueGroupId {
-  if (error.startsWith("brief.outcomes") || error.startsWith("outcomesPresentation")) return "outcomes";
+  const section = sectionFromError(document, error);
+  if (section?.type === "title") return "design";
+  if (section?.type === "outcomes") return "outcomes";
+  if (section) return "content";
+  if (error.startsWith("brief.outcomes")) return "outcomes";
   if (error.startsWith("brief.") || error === "brief is required.") return "lesson";
-  if (error.startsWith("theme") || error.startsWith("hero")) return "design";
-  if (error.startsWith("contentPresentation")) return "content";
+  if (error.startsWith("theme")) return "design";
   if (error.startsWith("assets") || /embedded lesson images/i.test(error)) return "media";
   if (error.startsWith("widgets")) return "widgets";
 
@@ -98,6 +108,7 @@ function validationIssueCopy(
   error: string,
 ): Pick<LessonPublishIssue, "title" | "action"> {
   const block = blockFromError(document, error);
+  const section = sectionFromError(document, error);
   const namedBlock = blockName(block);
 
   if (error === "title is required.") {
@@ -121,20 +132,29 @@ function validationIssueCopy(
   if (error.startsWith("brief.inclusions")) {
     return { title: "Add a required lesson inclusion", action: "Open AI lesson and list what this lesson must contain." };
   }
-  if (error.startsWith("outcomesPresentation.image.altText")) {
+  if (section?.type === "outcomes" && error.includes(".presentation.image.altText")) {
     return { title: "Describe the outcomes image", action: "Select Learning outcomes and add meaningful alternative text for the image." };
   }
-  if (error.startsWith("outcomesPresentation.syllabusLinks")) {
+  if (section?.type === "outcomes" && error.includes(".presentation.syllabusLinks")) {
     return { title: "Repair a syllabus reference", action: "Select Learning outcomes and complete or remove the affected syllabus link." };
   }
-  if (error.startsWith("heroCover")) {
+  if (section?.type === "title" && error.includes(".presentation.cover")) {
     return { title: "Repair the title image", action: "Select the title page and replace or remove the affected cover image setting." };
   }
-  if (error.startsWith("heroPresentation") || error.startsWith("theme")) {
-    return { title: "Repair the lesson design settings", action: "Open Design or the title page and restore a complete supported setting." };
+  if (section?.type === "title" && error.includes(".presentation")) {
+    return { title: "Repair the title design", action: "Select the title page and restore a complete supported presentation setting." };
   }
-  if (error.startsWith("contentPresentation")) {
-    return { title: "Repair content pacing", action: "Select Lesson content and choose a supported layout and page size." };
+  if (section && (section.type === "content" || section.type === "practice" || section.type === "recap") && error.includes(".presentation")) {
+    return { title: `Repair ${section.title || "page"} pacing`, action: "Select the affected page and choose a supported layout and page size." };
+  }
+  if (section && error.includes(".title")) {
+    return { title: "Name the lesson page", action: "Open Pages, select the affected page, and add its learner-facing title." };
+  }
+  if (section && error.includes(".body")) {
+    return { title: `Complete ${section.title || "the lesson page"}`, action: "Select the affected page and add its supporting text." };
+  }
+  if (error.startsWith("theme")) {
+    return { title: "Repair the lesson design settings", action: "Open Design or the title page and restore a complete supported setting." };
   }
   if (error.startsWith("assets")) {
     if (error.includes("transcript")) {
@@ -193,11 +213,16 @@ function validationExportCoverage(
   document: LessonDocument,
   error: string,
 ): ValidationExportCoverage | undefined {
-  if (error.startsWith("heroCover")) return { key: "cover-image", target: "hero-cover" };
-  if (error.startsWith("outcomesPresentation.image")) return { key: "outcomes-image", target: "outcomes-image" };
-  if (error.startsWith("outcomesPresentation.syllabusLinks")) {
-    const index = indexedPath(error, "outcomesPresentation\\.syllabusLinks");
-    return { key: "syllabus-links", target: `syllabus-link-${index ?? error}` };
+  const section = sectionFromError(document, error);
+  if (section?.type === "title" && error.includes(".presentation.cover")) {
+    return { key: "cover-image", target: section.id };
+  }
+  if (section?.type === "outcomes" && error.includes(".presentation.image")) {
+    return { key: "outcomes-image", target: section.id };
+  }
+  if (section?.type === "outcomes" && error.includes(".presentation.syllabusLinks")) {
+    const index = error.match(/\.syllabusLinks\[(\d+)]/)?.[1];
+    return { key: "syllabus-links", target: `${section.id}:${index ?? error}` };
   }
   const assetIndex = indexedPath(error, "assets");
   if (assetIndex !== undefined) {

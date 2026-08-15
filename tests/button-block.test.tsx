@@ -177,19 +177,19 @@ test("the lesson canvas renders Button blocks as authored controls rather than p
   const block = buttonBlock();
   block.title = "Internal authoring title";
   block.body = "Internal authoring guidance";
+  const document = structuredClone(starterLessonDocument);
+  document.title = "Button runtime";
+  document.blocks = [block];
+  const contentSection = document.sections.find((section) => section.type === "content");
+  assert.ok(contentSection?.type === "content");
+  contentSection.blockIds = [block.id];
   const html = renderToStaticMarkup(<LessonCanvas
-    title="Button runtime"
-    blocks={[block]}
-    assets={starterLessonDocument.assets}
-    brief={starterLessonDocument.brief}
-    theme={starterLessonDocument.theme}
+    document={document}
     mode="preview"
-    currentLesson={3}
     settingsOpen={false}
     onSelectSection={() => undefined}
     onSelectBlock={() => undefined}
-    onSetBlocks={() => undefined}
-    onSelectLesson={() => undefined}
+    onSetDocument={() => undefined}
     onOpenOutline={() => undefined}
     onOpenSettings={() => undefined}
     onOpenBlockLibrary={() => undefined}

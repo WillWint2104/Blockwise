@@ -1,6 +1,16 @@
 "use client";
 
-import type { LessonContentPresentation } from "./lesson-document";
+import type {
+  LessonContentPresentation,
+  LessonContentSection,
+  LessonPracticeSection,
+  LessonRecapSection,
+} from "./lesson-document";
+
+export type EditableContentSection =
+  | LessonContentSection
+  | LessonPracticeSection
+  | LessonRecapSection;
 
 const MODE_OPTIONS = [
   { value: "scroll", label: "Scroll", detail: "Keep the whole lesson in one continuous reading flow." },
@@ -31,19 +41,40 @@ function resolvePresentation(value?: LessonContentPresentation): LessonContentPr
 }
 
 export type ContentSectionInspectorProps = {
-  blockCount: number;
+  /** Canonical schema 1.2 section. When supplied, it takes precedence over the legacy props. */
+  section?: EditableContentSection;
+  onSectionChange?: (section: EditableContentSection) => void;
+  /** Legacy fixed-page props retained while older integrations migrate to `section`. */
+  blockCount?: number;
   presentation?: LessonContentPresentation;
-  onPresentationChange: (presentation: LessonContentPresentation) => void;
+  onPresentationChange?: (presentation: LessonContentPresentation) => void;
   onClose: () => void;
 };
 
+export function updateContentSectionPresentation<TSection extends EditableContentSection>(
+  section: TSection,
+  patch: Partial<LessonContentPresentation>,
+): TSection {
+  return {
+    ...section,
+    presentation: {
+      ...section.presentation,
+      ...patch,
+      variant: section.presentation.variant,
+    },
+  } as TSection;
+}
+
 export function ContentSectionInspector({
-  blockCount,
+  section,
+  blockCount: legacyBlockCount,
   presentation: presentationValue,
+  onSectionChange,
   onPresentationChange,
   onClose,
 }: ContentSectionInspectorProps) {
-  const presentation = resolvePresentation(presentationValue);
+  const blockCount = section?.blockIds.length ?? legacyBlockCount ?? 0;
+  const presentation = resolvePresentation(section?.presentation ?? presentationValue);
   const effectivePageSize = presentation.mode === "single"
     ? 1
     : presentation.mode === "scroll"
@@ -52,15 +83,48 @@ export function ContentSectionInspector({
   const pageCount = Math.max(1, Math.ceil(blockCount / effectivePageSize));
 
   const updatePresentation = (patch: Partial<LessonContentPresentation>) => {
-    onPresentationChange({ ...presentation, ...patch });
+    if (section && onSectionChange) {
+      onSectionChange(updateContentSectionPresentation(section, patch));
+      return;
+    }
+    onPresentationChange?.({ ...presentation, ...patch });
   };
+
+  const sectionLabel = section?.type === "practice"
+    ? "Practice"
+    : section?.type === "recap"
+      ? "Recap"
+      : "Lesson content";
 
   return <aside className="inspector section-inspector content-section-inspector" aria-label="Content section settings">
     <div className="panel-head">
-      <div><span className="eyebrow">SECTION SETTINGS</span><strong>Lesson content</strong></div>
+      <div><span className="eyebrow">SECTION SETTINGS</span><strong>{sectionLabel}</strong></div>
       <button type="button" onClick={onClose} aria-label="Close content section settings">x</button>
     </div>
     <div className="panel-body section-inspector-body">
+      {section && <section className="section-setting-group section-copy-setting-group" aria-labelledby={`section-copy-${section.id}`}>
+        <div className="section-setting-heading">
+          <span><strong id={`section-copy-${section.id}`}>Section copy</strong><small>Name this part of the learner journey.</small></span>
+        </div>
+        <label className="section-setting-field">
+          <span>Section title</span>
+          <input
+            value={section.title}
+            onChange={(event) => onSectionChange?.({ ...section, title: event.target.value })}
+          />
+        </label>
+        <label className="section-setting-field">
+          <span>Section introduction</span>
+          <textarea
+            rows={4}
+            value={section.body}
+            placeholder="Briefly orient learners to this section"
+            onChange={(event) => onSectionChange?.({ ...section, body: event.target.value })}
+          />
+          <small>Keep this short; the blocks carry the detailed teaching content.</small>
+        </label>
+      </section>}
+
       <section className="section-pacing-summary" aria-label="Current content pacing">
         <span><strong>{blockCount}</strong><small>{blockCount === 1 ? "block" : "blocks"}</small></span>
         <i aria-hidden="true">→</i>

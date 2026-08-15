@@ -20,7 +20,9 @@
   box-shadow: var(--lesson-card-shadow);
 }
 
-.lesson-section-page { margin-bottom: clamp(24px, 4vw, 42px); }
+.lesson-section-page,
+.lesson-teaching-section { margin-bottom: clamp(24px, 4vw, 42px); }
+.lesson-frame > section:last-of-type { margin-bottom: 0; }
 .lesson-section-kicker {
   margin: 0 0 14px;
   color: var(--lesson-accent);
@@ -178,7 +180,8 @@
   border-radius: var(--lesson-card-radius);
 }
 .lesson-block-flow .content-block + .content-block { margin-top: var(--lesson-block-gap); }
-.lesson-block-flow .content-block h2 {
+.lesson-block-flow .content-block h2,
+.lesson-block-flow .content-block h3 {
   margin-bottom: 12px;
   font-size: clamp(23px, 3vw, 31px);
   font-weight: var(--lesson-heading-weight);
@@ -296,18 +299,45 @@
   }
 }
 /* Section selection, authored outcomes media, and learner paging */
-.lesson-outcomes-page[data-section-select="outcomes"],
-.lesson-teaching-section[data-section-select="content"] {
+.lesson-section-page[data-section-id],
+.lesson-teaching-section[data-section-id] {
   transition: border-color .16s ease, box-shadow .16s ease;
 }
+.lesson-block-flow .content-block h3 { font-family: var(--lesson-heading-font); line-height: 1.2; }
 
 .lesson-outcomes-page[data-section-selected="true"],
 .lesson-teaching-section[data-section-selected="true"],
+.lesson-designed-page[data-section-selected="true"],
 .lesson-outcomes-page.selected,
 .lesson-teaching-section.selected {
   border-color: var(--lesson-focus-ring);
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--lesson-focus-ring) 26%, transparent), var(--lesson-card-shadow);
 }
+
+.lesson-designed-page {
+  min-height: clamp(330px, 54vw, 520px);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(130px, 28%);
+  gap: clamp(30px, 7vw, 80px);
+  align-items: center;
+  padding: clamp(42px, 8vw, 86px);
+  border-color: transparent;
+  background: color-mix(in srgb, var(--lesson-accent) 92%, #07100c);
+  color: var(--lesson-on-accent);
+}
+
+.lesson-completion-page {
+  background: linear-gradient(145deg, color-mix(in srgb, var(--lesson-accent) 92%, #07100c), color-mix(in srgb, var(--lesson-focus-ring) 30%, var(--lesson-accent)));
+}
+
+.lesson-designed-copy { position: relative; z-index: 2; max-width: 640px; }
+.lesson-designed-page .lesson-section-kicker { color: color-mix(in srgb, var(--lesson-focus-ring) 70%, white); }
+.lesson-designed-page h2 { margin: 0; font-family: var(--lesson-heading-font); font-size: clamp(42px, 7vw, 70px); font-weight: var(--lesson-heading-weight); letter-spacing: var(--lesson-heading-tracking); line-height: 1; }
+.lesson-designed-copy > p:last-child { max-width: 560px; margin: 24px 0 0; color: color-mix(in srgb, var(--lesson-on-accent) 78%, transparent); font-size: clamp(15px, 2vw, 18px); line-height: 1.7; }
+.lesson-designed-mark { position: relative; z-index: 1; width: min(180px, 100%); aspect-ratio: 1; justify-self: end; border: 1px solid color-mix(in srgb, var(--lesson-on-accent) 22%, transparent); border-radius: 50%; box-shadow: inset 0 0 0 30px color-mix(in srgb, var(--lesson-on-accent) 4%, transparent); }
+.lesson-designed-mark::before,
+.lesson-designed-mark::after { content: ""; position: absolute; inset: 24%; border: 1px solid color-mix(in srgb, var(--lesson-on-accent) 28%, transparent); border-radius: inherit; }
+.lesson-designed-mark::after { inset: 43%; border: 0; background: var(--lesson-focus-ring); }
 
 .section-select-handle {
   position: absolute;
@@ -595,6 +625,9 @@
 }
 
 @media (max-width: 760px) {
+  .lesson-designed-page { grid-template-columns: 1fr; }
+  .lesson-designed-mark { position: absolute; right: 34px; bottom: 30px; width: 96px; opacity: .72; }
+
   .outcomes-image-left .lesson-outcomes-layout,
   .outcomes-image-right .lesson-outcomes-layout {
     grid-template-columns: 1fr;

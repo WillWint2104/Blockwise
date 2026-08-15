@@ -7,7 +7,7 @@ const TOOLS: readonly { id: AuthoringTool; label: string; glyph: string; shortcu
   { id: "design", label: "Design", glyph: "\u25c8" },
   { id: "assets", label: "Assets", glyph: "\u25a7" },
   { id: "interactions", label: "Interact", glyph: "\u25ce" },
-  { id: "course", label: "Course", glyph: "\u2261" },
+  { id: "pages", label: "Pages", glyph: "\u2261", shortcut: "O" },
   { id: "settings", label: "Settings", glyph: "\u2699" },
 ];
 

@@ -6,6 +6,7 @@ import "./editor-state.css";
 import "./lesson-theme.css";
 import "./media-blocks.css";
 import "./lesson-composition.css";
+import "./lesson-sections.css";
 import "./publish-readiness.css";
 import { EditorWorkspace } from "./editor-workspace";
 export default function Home() {

@@ -56,7 +56,9 @@ test("rejects unknown versions and new question types claimed as legacy schema",
 
 test("keeps incomplete questions recoverable while publication readiness remains strict", () => {
   const document = copyLesson();
-  const draftQuestion = createDefaultBlock("question");
+  const existingQuestion = document.blocks.find((block) => block.kind === "question");
+  assert.ok(existingQuestion?.kind === "question");
+  const draftQuestion = { ...createDefaultBlock("question"), id: existingQuestion.id };
   const draft = { ...document, blocks: document.blocks.map((block) => block.kind === "question" ? draftQuestion : block) };
 
   assert.equal(validateLessonDraft(draft).ok, true);

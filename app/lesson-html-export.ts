@@ -17,10 +17,17 @@ import {
   type LessonDocument,
   type LessonHeroCover,
   type LessonOutcomesImage,
+  type LessonSection,
   type LessonSyllabusLink,
   type QuestionBlock,
   type SectionPagingMode,
 } from "./lesson-document";
+import {
+  getAllowedBlockKinds,
+  getLessonSectionDefinition,
+  isLessonSectionType,
+  sectionAcceptsBlocks,
+} from "./lesson-section-registry";
 import {
   getLessonThemePreset,
   getLessonThemePresetId,
@@ -92,9 +99,11 @@ body{background:var(--canvas)}
 .lesson-content-flow.layout-cards,.lesson-content-flow.layout-spotlight{overflow:visible;border:0;background:transparent;box-shadow:none}.lesson-content-flow.layout-cards .lesson-content-page{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}.lesson-content-flow.layout-cards .lesson-block{border:1px solid var(--border);border-radius:16px;background:var(--surface);box-shadow:0 12px 34px #13291f0d}.lesson-content-flow.layout-cards .lesson-block+.lesson-block::before{display:none}.lesson-content-flow.layout-cards .lesson-block.callout{background:var(--callout)}.lesson-content-flow.layout-cards .lesson-block.question{background:var(--question)}.lesson-content-flow.layout-spotlight .lesson-content-page{display:grid;gap:24px}.lesson-content-flow.layout-spotlight .lesson-block{min-height:min(520px,70svh);display:flex;flex-direction:column;justify-content:center;border:1px solid var(--border);border-radius:24px;background:var(--surface);box-shadow:var(--flow-shadow)}.lesson-content-flow.layout-spotlight .lesson-block+.lesson-block::before{display:none}.lesson-content-flow.layout-spotlight .lesson-block.callout{background:var(--callout)}.lesson-content-flow.layout-spotlight .lesson-block.question{background:var(--question)}
 .lesson-block.is-highlighted-note{background:color-mix(in srgb,var(--focus) 12%,var(--surface))!important;box-shadow:inset 0 0 0 3px var(--focus)!important}.lesson-button-row{display:flex;margin-top:24px}.lesson-button-row.align-left{justify-content:flex-start}.lesson-button-row.align-center{justify-content:center}.lesson-button-row.align-right{justify-content:flex-end}.lesson-action{display:inline-flex;min-height:46px;align-items:center;justify-content:center;gap:9px;border:1px solid transparent;border-radius:10px;padding:11px 17px;font:inherit;font-size:.9rem;font-weight:850;line-height:1.2;text-decoration:none;cursor:pointer}.lesson-action-primary{background:var(--accent);color:var(--on-accent)}.lesson-action-secondary{border-color:var(--accent);background:var(--surface);color:var(--accent)}.lesson-action-text{background:transparent;color:var(--accent);padding-inline:5px;text-decoration:underline;text-underline-offset:4px}.lesson-action:disabled{opacity:.45;cursor:not-allowed}.lesson-button-symbol{font-size:1.05em}
 .lesson-modal{width:min(720px,calc(100% - 28px));max-height:min(82svh,760px);overflow:auto;border:1px solid var(--border);border-radius:18px;background:var(--surface);color:var(--text);padding:0;box-shadow:0 32px 100px #07100c55}.lesson-modal::backdrop{background:#07100c99;backdrop-filter:blur(3px)}.lesson-modal-head{position:sticky;z-index:2;top:0;display:flex;align-items:center;justify-content:space-between;gap:16px;border-bottom:1px solid var(--border);background:var(--surface);padding:16px 18px}.lesson-modal-head h2{margin:0;font-family:var(--heading);font-size:1.25rem}.lesson-modal-close{border:1px solid var(--border);border-radius:999px;background:var(--surface);color:var(--accent);padding:7px 12px;font-weight:850;cursor:pointer}.lesson-modal-content{padding:20px}.lesson-modal-content .lesson-block{margin:0;border:0;box-shadow:none;padding:0}.lesson-modal-content .focus-control,.lesson-modal-content .lesson-button-row{display:none}
-.focus-control:focus-visible,.question-form input:focus-visible,.question-form button:focus-visible,.embed-fallback:focus-visible,.syllabus-link:focus-visible,.section-pager button:focus-visible,.lesson-action:focus-visible,.lesson-modal-close:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
-@media(max-width:720px){.outcomes-inner,.outcomes-image-top .outcomes-inner,.outcomes-image-left .outcomes-inner,.outcomes-image-right .outcomes-inner{grid-template-columns:1fr;grid-template-areas:"media" "copy" "goals"}.outcomes-image-none .outcomes-inner,.outcomes-image-background .outcomes-inner{grid-template-areas:"copy" "goals"}.lesson-outcomes-image img{min-height:220px;max-height:420px}.lesson-content-flow.layout-cards .lesson-content-page{grid-template-columns:1fr}.section-pager{flex-wrap:wrap}.section-pager [data-deck-status]{order:-1;width:100%;text-align:center}.lesson-content-flow.layout-spotlight .lesson-block{min-height:0}}
-@media print{.section-pager,.lesson-modal{display:none!important}.section-deck-page[hidden]{display:block!important}.lesson-content-flow.layout-spotlight .lesson-block{min-height:0}.lesson-action{border:1px solid #555;color:#000;background:#fff}}`;
+.focus-control:focus-visible,.question-form input:focus-visible,.question-form button:focus-visible,.embed-fallback:focus-visible,.syllabus-link:focus-visible,.section-pager button:focus-visible,.lesson-action:focus-visible,.lesson-modal-close:focus-visible,.lesson-section-nav-toggle:focus-visible,.lesson-section-navigation a:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
+.lesson-practice-section{background:color-mix(in srgb,var(--accent) 7%,var(--surface))}.lesson-recap-section{background:var(--outcomes-bg)}.lesson-transition-section,.lesson-completion-section{min-height:56svh;display:grid;place-items:center;padding:clamp(78px,12vw,150px) 22px}.lesson-transition-section{background:var(--hero-bg);color:var(--hero-ink)}.lesson-completion-section{background:var(--surface);border-block:1px solid var(--border)}.designed-section-inner{width:min(760px,calc(100% - 32px));margin-inline:auto;text-align:center}.designed-section-inner h2{margin:0;font-family:var(--heading);font-size:clamp(2.6rem,7vw,5.4rem);font-weight:600;line-height:1;letter-spacing:-.045em;text-wrap:balance}.designed-section-inner>p:last-child{max-width:620px;margin:24px auto 0;color:var(--muted);font-size:1.05rem}.lesson-transition-section .section-kicker,.lesson-transition-section .designed-section-inner>p:last-child{color:var(--hero-muted)}
+.lesson-section-nav-toggle{display:none}.lesson-section-navigation{width:min(920px,calc(100% - 32px));margin:16px auto;border:1px solid var(--border);border-radius:16px;background:var(--surface);padding:14px;box-shadow:var(--flow-shadow)}.lesson-section-navigation[hidden]{display:none}.lesson-section-navigation-head{display:none;gap:10px;padding:4px 5px 13px;border-bottom:1px solid var(--border)}.js .lesson-section-navigation-head{display:grid}.lesson-section-navigation-head>div{display:flex;align-items:baseline;justify-content:space-between;gap:12px}.lesson-section-navigation-head strong{font-size:.78rem}.lesson-section-navigation-head span{color:var(--muted);font-size:.68rem;font-weight:750}.lesson-section-navigation progress{width:100%;height:5px;appearance:none;border:0;background:color-mix(in srgb,var(--accent) 11%,transparent)}.lesson-section-navigation progress::-webkit-progress-bar{background:color-mix(in srgb,var(--accent) 11%,transparent)}.lesson-section-navigation progress::-webkit-progress-value{background:var(--accent)}.lesson-section-navigation progress::-moz-progress-bar{background:var(--accent)}.lesson-section-navigation ol{display:grid;gap:3px;margin:10px 0 0;padding:0;list-style:none}.lesson-section-navigation a{display:grid;grid-template-columns:28px minmax(0,1fr);gap:1px 8px;align-items:center;border-radius:9px;padding:8px;color:var(--text);text-decoration:none}.lesson-section-navigation a:hover,.lesson-section-navigation a[aria-current="location"]{background:color-mix(in srgb,var(--accent) 9%,var(--surface));color:var(--accent)}.lesson-section-navigation a>span{grid-row:1/3;color:var(--muted);font-size:.62rem;font-weight:900}.lesson-section-navigation a strong{overflow:hidden;text-overflow:ellipsis;font-size:.74rem;white-space:nowrap}.lesson-section-navigation a small{min-height:1em;color:var(--muted);font-size:.61rem}.no-script-note{width:min(920px,calc(100% - 32px));margin:16px auto;border:1px solid var(--border);border-radius:10px;background:var(--surface);padding:12px 14px;color:var(--muted);font-size:.8rem}.js .lesson-section-nav-toggle{position:fixed;z-index:42;top:12px;right:12px;display:inline-flex;align-items:center;gap:8px;border:1px solid var(--border);border-radius:999px;background:color-mix(in srgb,var(--surface) 94%,transparent);color:var(--accent);padding:9px 13px;font-weight:850;box-shadow:0 9px 28px #13291f1c;backdrop-filter:blur(10px);cursor:pointer}.js .lesson-section-navigation{position:fixed;z-index:41;top:55px;right:12px;bottom:74px;width:230px;max-height:calc(100vh - 129px);margin:0;overflow:auto}.has-learner-widgets .lesson-section-navigation{bottom:78px}.js .reading-progress{display:block}html:not(.js) .reading-progress{display:none}
+@media(max-width:720px){.outcomes-inner,.outcomes-image-top .outcomes-inner,.outcomes-image-left .outcomes-inner,.outcomes-image-right .outcomes-inner{grid-template-columns:1fr;grid-template-areas:"media" "copy" "goals"}.outcomes-image-none .outcomes-inner,.outcomes-image-background .outcomes-inner{grid-template-areas:"copy" "goals"}.lesson-outcomes-image img{min-height:220px;max-height:420px}.lesson-content-flow.layout-cards .lesson-content-page{grid-template-columns:1fr}.section-pager{flex-wrap:wrap}.section-pager [data-deck-status]{order:-1;width:100%;text-align:center}.lesson-content-flow.layout-spotlight .lesson-block{min-height:0}.lesson-transition-section,.lesson-completion-section{min-height:48svh;padding-inline:14px}.designed-section-inner{width:min(100% - 12px,760px)}.js .lesson-section-navigation{right:8px;bottom:64px;width:min(310px,calc(100vw - 16px));max-height:calc(100vh - 124px)}}
+@media print{.section-pager,.lesson-modal,.lesson-section-nav-toggle,.lesson-section-navigation,.no-script-note{display:none!important}.section-deck-page[hidden]{display:block!important}.lesson-content-flow.layout-spotlight .lesson-block{min-height:0}.lesson-action{border:1px solid #555;color:#000;background:#fff}.lesson-transition-section,.lesson-completion-section{min-height:0;background:#fff;color:#000}}`;
 
 const WIDGET_STYLE = String.raw`
 .learner-widget-layer{position:relative;z-index:45}.widget-chip-tray{position:fixed;z-index:45;right:18px;bottom:18px;display:flex;align-items:center;gap:6px;max-width:calc(100vw - 36px);overflow-x:auto;padding:5px;border:1px solid var(--border);border-radius:999px;background:color-mix(in srgb,var(--surface) 94%,transparent);box-shadow:0 10px 32px #13291f24;backdrop-filter:blur(12px)}.widget-chip-label{margin-left:7px;color:var(--muted);font-size:.65rem;font-weight:850;letter-spacing:.08em;text-transform:uppercase;white-space:nowrap}.widget-chip{height:38px;display:flex;flex:none;align-items:center;gap:7px;border:0;border-radius:999px;background:color-mix(in srgb,var(--accent) 9%,var(--surface));padding:0 11px 0 5px;color:var(--accent);font-size:.78rem;font-weight:850;cursor:pointer}.widget-chip:hover,.widget-chip.active{background:var(--accent);color:var(--on-accent)}.widget-chip b{width:28px;height:28px;display:grid;place-items:center;border-radius:50%;background:var(--surface);color:var(--accent);font-size:.62rem}.widget-chip i{font-style:normal;font-size:.72rem}.widget-chip:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
@@ -108,18 +117,55 @@ const WIDGET_STYLE = String.raw`
 const HTML_SCRIPT = String.raw`
 (function(){
   "use strict";
+  document.documentElement.classList.add("js");
   var root=document.querySelector("[data-lesson-root]");
   var progress=document.getElementById("reading-progress-bar");
   var focusStatus=document.getElementById("focus-status");
   if(!root){return;}
 
-  function updateProgress(){
-    if(!progress){return;}
-    var available=document.documentElement.scrollHeight-window.innerHeight;
-    var ratio=available>0?Math.min(1,Math.max(0,window.scrollY/available)):1;
-    progress.value=ratio;
+  var lessonSections=Array.from(root.querySelectorAll("[data-lesson-section]"));
+  var sectionNavigation=document.querySelector("[data-section-navigation]");
+  var sectionNavigationToggle=document.querySelector("[data-section-nav-toggle]");
+  var sectionLinks=Array.from(document.querySelectorAll("[data-section-nav-link]"));
+  var sectionProgress=document.querySelector("[data-section-progress]");
+  var sectionPosition=document.querySelector("[data-section-position]");
+  var navigationMedia=window.matchMedia("(max-width:1403px)");
+  function setSectionNavigationExpanded(expanded){
+    if(!sectionNavigation||!sectionNavigationToggle){return;}
+    sectionNavigation.hidden=!expanded;
+    sectionNavigationToggle.setAttribute("aria-expanded",expanded?"true":"false");
   }
-  window.addEventListener("scroll",updateProgress,{passive:true});
+  if(sectionNavigation&&sectionNavigationToggle){
+    setSectionNavigationExpanded(!navigationMedia.matches);
+    sectionNavigationToggle.addEventListener("click",function(){setSectionNavigationExpanded(sectionNavigation.hidden);});
+    navigationMedia.addEventListener("change",function(event){setSectionNavigationExpanded(!event.matches);});
+    sectionLinks.forEach(function(link){link.addEventListener("click",function(){if(navigationMedia.matches){setSectionNavigationExpanded(false);}});});
+  }
+
+  function updateProgress(){
+    if(!lessonSections.length){return;}
+    var marker=window.scrollY+window.innerHeight*.36;
+    var activeSection=0;
+    lessonSections.forEach(function(section,index){if(section.offsetTop<=marker){activeSection=index;}});
+    var section=lessonSections[activeSection];
+    var deck=section&&section.querySelector("[data-section-deck]");
+    var pages=deck?Array.from(deck.querySelectorAll(":scope > [data-deck-pages] > [data-deck-page]")):[];
+    var activePage=pages.findIndex(function(page){return page.hasAttribute("data-active");});
+    if(activePage<0){activePage=0;}
+    var pageCount=Math.max(1,pages.length);
+    var value=activeSection+(activePage+1)/pageCount;
+    if(progress){progress.max=lessonSections.length;progress.value=value;}
+    if(sectionProgress){sectionProgress.max=lessonSections.length;sectionProgress.value=value;}
+    if(sectionPosition){sectionPosition.textContent="Section "+(activeSection+1)+" of "+lessonSections.length+(pageCount>1?" · Page "+(activePage+1)+" of "+pageCount:"");}
+    sectionLinks.forEach(function(link,index){
+      if(index===activeSection){link.setAttribute("aria-current","location");}else{link.removeAttribute("aria-current");}
+      var pageStatus=link.querySelector("[data-section-nav-page]");
+      if(pageStatus){pageStatus.textContent=index===activeSection&&pageCount>1?"Page "+(activePage+1)+" of "+pageCount:"";}
+    });
+  }
+  var progressFrame=0;
+  function requestProgressUpdate(){if(progressFrame){return;}progressFrame=requestAnimationFrame(function(){progressFrame=0;updateProgress();});}
+  window.addEventListener("scroll",requestProgressUpdate,{passive:true});
   window.addEventListener("resize",updateProgress);
   updateProgress();
 
@@ -269,6 +315,7 @@ const HTML_SCRIPT = String.raw`
   document.addEventListener("keydown",function(event){
     if(event.key!=="Escape"){return;}
     if(modal&&modal.hasAttribute("open")){if(typeof modal.close!=="function"){event.preventDefault();closeModal();}return;}
+    if(navigationMedia.matches&&sectionNavigation&&!sectionNavigation.hidden&&!document.querySelector("[data-widget-window]:not([hidden])")){event.preventDefault();setSectionNavigationExpanded(false);if(sectionNavigationToggle){sectionNavigationToggle.focus();}return;}
     if(focused&&!document.querySelector("[data-widget-window]:not([hidden])")){var active=document.activeElement;clearFocus();if(active&&typeof active.focus==="function"){active.focus();}}
   });
 
@@ -454,6 +501,103 @@ type ResolvedSectionPresentation = {
   mode: SectionPagingMode;
   itemsPerPage: number;
 };
+
+type ExportBlockReference = {
+  block: LessonBlock;
+  globalIndex: number;
+};
+
+type ExportSectionReference = {
+  section: LessonSection;
+  sectionIndex: number;
+  domId: string;
+  blocks: ExportBlockReference[];
+};
+
+type ExportSectionGraph = {
+  sections: ExportSectionReference[];
+  blocks: ExportBlockReference[];
+  warnings: string[];
+};
+
+function resolveExportSectionGraph(document: LessonDocument): ExportSectionGraph {
+  const blockById = new Map<string, ExportBlockReference>();
+  document.blocks.forEach((block, globalIndex) => {
+    if (!blockById.has(block.id)) blockById.set(block.id, { block, globalIndex });
+  });
+
+  const claimedBlockIds = new Set<string>();
+  const renderedBlockIds = new Set<string>();
+  let missingReferences = 0;
+  let duplicateReferences = 0;
+  let incompatibleReferences = 0;
+  let designedSectionReferences = 0;
+
+  const sections = (Array.isArray(document.sections) ? document.sections : []).flatMap(
+    (section, sectionIndex): ExportSectionReference[] => {
+      if (!section || !isLessonSectionType(section.type)) return [];
+      const rawBlockIds = Array.isArray(section.blockIds) ? section.blockIds : [];
+      if (!sectionAcceptsBlocks(section.type)) {
+        designedSectionReferences += rawBlockIds.length;
+        rawBlockIds.forEach((blockId) => {
+          if (typeof blockId === "string") claimedBlockIds.add(blockId);
+        });
+        return [{
+          section,
+          sectionIndex,
+          domId: `bw-section-${sectionIndex + 1}`,
+          blocks: [],
+        }];
+      }
+
+      const allowedKinds = getAllowedBlockKinds(section.type);
+      const blocks: ExportBlockReference[] = [];
+      rawBlockIds.forEach((blockId) => {
+        if (typeof blockId !== "string" || !blockId.trim()) {
+          missingReferences += 1;
+          return;
+        }
+        if (claimedBlockIds.has(blockId)) {
+          duplicateReferences += 1;
+          return;
+        }
+        claimedBlockIds.add(blockId);
+        const reference = blockById.get(blockId);
+        if (!reference) {
+          missingReferences += 1;
+          return;
+        }
+        if (!allowedKinds.includes(reference.block.kind)) {
+          incompatibleReferences += 1;
+          return;
+        }
+        renderedBlockIds.add(blockId);
+        blocks.push(reference);
+      });
+      return [{
+        section,
+        sectionIndex,
+        domId: `bw-section-${sectionIndex + 1}`,
+        blocks,
+      }];
+    },
+  );
+
+  const orphanedBlocks = document.blocks.filter((block) => !claimedBlockIds.has(block.id)).length;
+  const warnings: string[] = [];
+  if (!sections.length) warnings.push("The lesson has no persisted learner sections, so no lesson content could be exported.");
+  if (missingReferences) warnings.push(`${missingReferences} section block reference${missingReferences === 1 ? " is" : "s are"} missing or invalid and ${missingReferences === 1 ? "was" : "were"} omitted.`);
+  if (duplicateReferences) warnings.push(`${duplicateReferences} duplicate section block reference${duplicateReferences === 1 ? " was" : "s were"} omitted.`);
+  if (incompatibleReferences) warnings.push(`${incompatibleReferences} block${incompatibleReferences === 1 ? " uses" : "s use"} a kind that is not allowed by its section and ${incompatibleReferences === 1 ? "was" : "were"} omitted.`);
+  if (designedSectionReferences) warnings.push(`${designedSectionReferences} block reference${designedSectionReferences === 1 ? " was" : "s were"} attached to a theme-designed section and ${designedSectionReferences === 1 ? "was" : "were"} omitted.`);
+  if (orphanedBlocks) warnings.push(`${orphanedBlocks} canonical block${orphanedBlocks === 1 ? " is" : "s are"} not assigned to a learner section and ${orphanedBlocks === 1 ? "was" : "were"} omitted.`);
+
+  return {
+    sections,
+    blocks: sections.flatMap((section) => section.blocks).filter((reference) => renderedBlockIds.has(reference.block.id)),
+    warnings,
+  };
+}
 
 function resolveHeroCover(cover?: LessonHeroCover): ResolvedHeroCover | undefined {
   if (!cover) return undefined;
@@ -678,26 +822,157 @@ function renderBlock(
   if (block.kind === "code") supplement = renderCode(block);
   if (block.kind === "question") supplement = renderQuestion(block, exportId);
   if (block.kind === "button") supplement = renderButton(block, exportId, targetDomIds);
-  return `<article id="${exportId}" class="lesson-block ${escapeHtml(block.kind)}" data-lesson-block data-block-kind="${escapeHtml(block.kind)}">${focusControl}${calloutMark}${lead}<h2 class="block-heading">${escapeHtml(block.title)}</h2><p class="block-body">${escapeHtml(block.body)}</p>${supplement}</article>`;
+  return `<article id="${exportId}" class="lesson-block ${escapeHtml(block.kind)}" data-lesson-block data-block-kind="${escapeHtml(block.kind)}">${focusControl}${calloutMark}${lead}<h3 class="block-heading">${escapeHtml(block.title)}</h3><p class="block-body">${escapeHtml(block.body)}</p>${supplement}</article>`;
+}
+
+function sectionHeading(section: LessonSection, fallback: string): string {
+  return section.title.trim() || fallback;
+}
+
+function sectionBody(section: LessonSection, fallback: string): string {
+  return section.body.trim() || fallback;
+}
+
+function renderTitleSection(
+  reference: ExportSectionReference,
+  document: LessonDocument,
+  presetLabel: string,
+  nextSectionId?: string,
+): string {
+  const { section, domId } = reference;
+  if (section.type !== "title") return "";
+  const presentation = section.presentation;
+  const heroCover = resolveHeroCover(presentation.cover);
+  const heroTreatment = resolveLessonHeroPresentation(presentation, presentation.cover);
+  const heroCoverClass = `${heroCover ? " has-cover" : ""} cover-overlay-${heroTreatment.overlay}${heroTreatment.showPattern ? " has-pattern" : ""}${heroTreatment.showMotif ? " has-motif" : ""}`;
+  const heroCoverImage = heroCover
+    ? `<img class="lesson-hero-cover cover-position-${heroCover.focalPosition}" src="${escapeHtml(heroCover.url)}" alt="" aria-hidden="true" decoding="async" referrerpolicy="no-referrer">`
+    : "";
+  const heroCoverScrim = heroCover && heroTreatment.overlay !== "off"
+    ? `<span class="lesson-hero-cover-scrim cover-overlay-${heroTreatment.overlay}" aria-hidden="true"></span>`
+    : "";
+  const heroPattern = heroTreatment.showPattern
+    ? `<span class="lesson-hero-pattern" aria-hidden="true"></span>`
+    : "";
+  const heroMotif = heroTreatment.showMotif
+    ? `<span class="lesson-hero-mark" aria-hidden="true"></span>`
+    : "";
+  const startLink = nextSectionId
+    ? `<a class="hero-start" href="#${escapeHtml(nextSectionId)}">Start lesson <span aria-hidden="true">&darr;</span></a>`
+    : "";
+  const summary = section.body.trim()
+    ? `<p class="lesson-summary">${escapeHtml(section.body.trim())}</p>`
+    : "";
+  return `<header id="${domId}" class="lesson-hero${heroCoverClass}" data-lesson-section data-section-index="${reference.sectionIndex}" data-section-id="${escapeHtml(section.id)}" data-section-type="title" aria-labelledby="${domId}-title">${heroCoverImage}${heroCoverScrim}${heroPattern}<div class="lesson-hero-inner"><div class="hero-wordmark"><span class="hero-mark" aria-hidden="true">B</span><span>Blockwise lesson</span></div><p class="lesson-kicker">A guided learning experience</p><h1 id="${domId}-title">${escapeHtml(sectionHeading(section, getLessonSectionDefinition("title").label))}</h1>${summary}<div class="lesson-meta"><span>${escapeHtml(document.brief.durationMinutes)} minutes</span><span>${escapeHtml(document.brief.outcomes.length)} learning outcome${document.brief.outcomes.length === 1 ? "" : "s"}</span><span>${escapeHtml(presetLabel)} theme</span></div>${startLink}</div>${heroMotif}</header>`;
+}
+
+function renderOutcomesSection(
+  reference: ExportSectionReference,
+  document: LessonDocument,
+): string {
+  const { section, domId } = reference;
+  if (section.type !== "outcomes") return "";
+  const outcomesValue = resolveLessonOutcomesPresentation(section.presentation);
+  const presentation = resolveSectionPresentation(outcomesValue.mode, outcomesValue.itemsPerPage);
+  const outcomesImage = resolveOutcomesImage(outcomesValue.image);
+  const syllabusLinks = new Map<number, LessonSyllabusLink>();
+  (outcomesValue.syllabusLinks ?? []).forEach((link) => {
+    const safeLink = safeSyllabusLink(link, document.brief.outcomes.length);
+    if (safeLink && !syllabusLinks.has(safeLink.outcomeIndex)) syllabusLinks.set(safeLink.outcomeIndex, safeLink);
+  });
+  const indexedOutcomes = document.brief.outcomes.map((text, index) => ({ text, index }));
+  const outcomePages = chunkItems(indexedOutcomes, presentation);
+  const pagesHtml = outcomePages.map((page, pageIndex) => {
+    const items = page.map(({ text, index }) => {
+      const syllabusLink = syllabusLinks.get(index);
+      const link = syllabusLink
+        ? `<a class="syllabus-link" href="${escapeHtml(syllabusLink.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(syllabusLink.label)}<span class="sr-only"> (opens in a new tab)</span></a>`
+        : "";
+      return `<li><span class="outcome-number" aria-hidden="true">${String(index + 1).padStart(2, "0")}</span><div class="outcome-copy"><p>${escapeHtml(text)}</p>${link}</div></li>`;
+    }).join("");
+    return `<div class="section-deck-page outcomes-page" data-deck-page data-page-index="${pageIndex}" role="group" aria-label="${escapeHtml(sectionHeading(section, "Learning outcomes"))} page ${pageIndex + 1} of ${outcomePages.length}"><ol class="outcome-list">${items}</ol></div>`;
+  }).join("");
+  const outcomesDeck = `<div class="section-deck outcomes-deck" data-section-deck data-deck-mode="${presentation.mode}"><div data-deck-pages>${pagesHtml}</div>${renderDeckPager(`${sectionHeading(section, "Learning outcomes")} pages`, outcomePages.length)}</div>`;
+  const placement = outcomesImage?.placement ?? "none";
+  const foregroundImage = outcomesImage && outcomesImage.placement !== "background"
+    ? `<figure class="lesson-outcomes-image"><img src="${escapeHtml(outcomesImage.url)}" alt="${escapeHtml(outcomesImage.altText)}" loading="lazy" decoding="async" referrerpolicy="no-referrer"></figure>`
+    : "";
+  const backgroundImage = outcomesImage?.placement === "background"
+    ? `<img class="lesson-outcomes-background-image" src="${escapeHtml(outcomesImage.url)}" alt="${escapeHtml(outcomesImage.altText)}" loading="lazy" decoding="async" referrerpolicy="no-referrer"><span class="lesson-outcomes-background-scrim" aria-hidden="true"></span>`
+    : "";
+  return `<section id="${domId}" class="lesson-outcomes-section outcomes-image-${placement}" data-lesson-section data-section-index="${reference.sectionIndex}" data-section-id="${escapeHtml(section.id)}" data-section-type="outcomes" data-paging-mode="${presentation.mode}" aria-labelledby="${domId}-title">${backgroundImage}<div class="outcomes-inner">${foregroundImage}<div class="outcomes-copy"><p class="section-kicker">Before you begin</p><h2 id="${domId}-title">${escapeHtml(sectionHeading(section, "What you’ll be able to do"))}</h2><p>${escapeHtml(sectionBody(section, "Keep these goals in view as you work through the explanation, examples and practice."))}</p></div><div class="outcomes-goals">${outcomesDeck}</div></div></section>`;
+}
+
+function renderBlockSection(
+  reference: ExportSectionReference,
+  assets: Map<string, AssetIntent>,
+  targetDomIds: ReadonlyMap<string, string>,
+): string {
+  const { section, domId } = reference;
+  if (section.type !== "content" && section.type !== "practice" && section.type !== "recap") return "";
+  const presentationValue = resolveLessonContentPresentation(section.presentation);
+  const presentation = resolveSectionPresentation(presentationValue.mode, presentationValue.itemsPerPage);
+  const layout = safeContentLayout(presentationValue.layout);
+  const pages = chunkItems(reference.blocks, presentation);
+  const pagesHtml = pages.map((page, pageIndex) => {
+    const blocks = page.map(({ block, globalIndex }) => renderBlock(block, assets, globalIndex, targetDomIds)).join("\n");
+    return `<div class="section-deck-page lesson-content-page" data-deck-page data-page-index="${pageIndex}" role="group" aria-label="${escapeHtml(sectionHeading(section, getLessonSectionDefinition(section.type).label))} page ${pageIndex + 1} of ${pages.length}">${blocks}</div>`;
+  }).join("\n");
+  const deck = `<div class="lesson-content-flow layout-${layout} section-deck" data-section-deck data-deck-mode="${presentation.mode}" data-content-layout="${layout}"><div data-deck-pages>${pagesHtml}</div>${renderDeckPager(`${sectionHeading(section, getLessonSectionDefinition(section.type).label)} pages`, pages.length)}</div>`;
+  const kicker = section.type === "practice" ? "Put it into practice" : section.type === "recap" ? "Bring it together" : "Lesson content";
+  const defaultBody = section.type === "practice"
+    ? "Work through each prompt in sequence and use the nearby support when you need it."
+    : section.type === "recap"
+      ? "Review the ideas worth retaining before you finish the lesson."
+      : "Move through each idea in sequence. Interactive checks appear at the point where they are most useful.";
+  return `<section id="${domId}" class="lesson-content-section lesson-${section.type}-section" data-lesson-section data-section-index="${reference.sectionIndex}" data-section-id="${escapeHtml(section.id)}" data-section-type="${section.type}" data-paging-mode="${presentation.mode}" data-content-layout="${layout}" aria-labelledby="${domId}-title"><div class="lesson-content-inner"><header class="content-intro"><p class="section-kicker">${kicker}</p><h2 id="${domId}-title">${escapeHtml(sectionHeading(section, getLessonSectionDefinition(section.type).label))}</h2><p>${escapeHtml(sectionBody(section, defaultBody))}</p></header>${deck}</div></section>`;
+}
+
+function renderDesignedSection(reference: ExportSectionReference): string {
+  const { section, domId } = reference;
+  if (section.type !== "transition" && section.type !== "completion") return "";
+  const isCompletion = section.type === "completion";
+  const className = isCompletion ? "lesson-completion-section" : "lesson-transition-section";
+  const kicker = isCompletion ? "Lesson complete" : "Up next";
+  const fallbackTitle = getLessonSectionDefinition(section.type).label;
+  const fallbackBody = isCompletion
+    ? "You have reached the end of this lesson."
+    : "Continue when you are ready for the next part of the lesson.";
+  return `<section id="${domId}" class="${className}" data-lesson-section data-section-index="${reference.sectionIndex}" data-section-id="${escapeHtml(section.id)}" data-section-type="${section.type}" aria-labelledby="${domId}-title"><div class="designed-section-inner"><p class="section-kicker">${kicker}</p><h2 id="${domId}-title">${escapeHtml(sectionHeading(section, fallbackTitle))}</h2><p>${escapeHtml(sectionBody(section, fallbackBody))}</p></div></section>`;
+}
+
+function renderSectionNavigation(sections: readonly ExportSectionReference[]): string {
+  if (!sections.length) return "";
+  const links = sections.map(({ section, domId }, index) => {
+    const label = sectionHeading(section, getLessonSectionDefinition(section.type).label);
+    return `<li><a href="#${domId}" data-section-nav-link data-section-index="${index}"${index === 0 ? " aria-current=\"location\"" : ""}><span aria-hidden="true">${String(index + 1).padStart(2, "0")}</span><strong>${escapeHtml(label)}</strong><small data-section-nav-page></small></a></li>`;
+  }).join("");
+  return `<button type="button" class="lesson-section-nav-toggle" data-section-nav-toggle aria-expanded="true" aria-controls="lesson-section-navigation"><span aria-hidden="true">&#9776;</span><span>Lesson sections</span></button><nav id="lesson-section-navigation" class="lesson-section-navigation" data-section-navigation aria-label="Lesson sections"><div class="lesson-section-navigation-head"><div><strong>Lesson position</strong><span data-section-position>Section 1 of ${sections.length}</span></div><progress data-section-progress max="${sections.length}" value="1" aria-label="Lesson position"></progress></div><ol>${links}</ol></nav>`;
 }
 
 function exportWarnings(
   document: LessonDocument,
+  graph: ExportSectionGraph,
   bundledWidgetRegistryKeys: readonly string[] = [],
 ): string[] {
-  const warnings: string[] = [];
+  const warnings: string[] = [...graph.warnings];
   const assets = new Map(document.assets.map((asset) => [asset.id, asset]));
-  const blockIds = new Set(document.blocks.map((block) => block.id));
-  if (document.heroCover && !resolveHeroCover(document.heroCover)) {
-    warnings.push("The title cover image was omitted because its source or focal position is unsafe.");
-  }
-  const outcomesPresentation = resolveLessonOutcomesPresentation(document.outcomesPresentation);
-  if (outcomesPresentation.image && !resolveOutcomesImage(outcomesPresentation.image)) {
-    warnings.push("The outcomes image was omitted because its source, placement, or alternative text is incomplete.");
-  }
-  const unfinishedSyllabusLinks = (outcomesPresentation.syllabusLinks ?? [])
-    .filter((link) => !safeSyllabusLink(link, document.brief.outcomes.length)).length;
-  const unfinishedMedia = document.blocks.filter((block) => {
+  const renderedBlocks = graph.blocks.map((reference) => reference.block);
+  const blockIds = new Set(renderedBlocks.map((block) => block.id));
+  const unsafeTitleCovers = graph.sections.filter(({ section }) =>
+    section.type === "title" && section.presentation.cover && !resolveHeroCover(section.presentation.cover)).length;
+  if (unsafeTitleCovers) warnings.push(`${unsafeTitleCovers} title cover image${unsafeTitleCovers === 1 ? " was" : "s were"} omitted because its source or focal position is unsafe.`);
+  let unfinishedSyllabusLinks = 0;
+  let unsafeOutcomesImages = 0;
+  graph.sections.forEach(({ section }) => {
+    if (section.type !== "outcomes") return;
+    const presentation = resolveLessonOutcomesPresentation(section.presentation);
+    if (presentation.image && !resolveOutcomesImage(presentation.image)) unsafeOutcomesImages += 1;
+    unfinishedSyllabusLinks += (presentation.syllabusLinks ?? [])
+      .filter((link) => !safeSyllabusLink(link, document.brief.outcomes.length)).length;
+  });
+  if (unsafeOutcomesImages) warnings.push(`${unsafeOutcomesImages} outcomes image${unsafeOutcomesImages === 1 ? " was" : "s were"} omitted because its source, placement, or alternative text is incomplete.`);
+  const unfinishedMedia = renderedBlocks.filter((block) => {
     if (block.kind !== "image" && block.kind !== "video") return false;
     const asset = assets.get(block.assetId);
     if (!asset || asset.status !== "ready") return true;
@@ -705,12 +980,12 @@ function exportWarnings(
     if (!safeHttpsUrl(asset.url)) return true;
     return asset.transcriptRequired === true && !asset.transcript?.trim();
   }).length;
-  const unfinishedEmbeds = document.blocks.filter((block) => block.kind === "iframe" && (!safeHttpsUrl(block.embedUrl) || !block.accessibleTitle.trim())).length;
-  const missingEmbedFallbacks = document.blocks.filter((block) => block.kind === "iframe" && safeHttpsUrl(block.embedUrl) && !safeHttpsUrl(block.fallbackUrl)).length;
-  const unfinishedQuestions = document.blocks.filter((block) => block.kind === "question" && !questionCanBeGraded(block)).length;
+  const unfinishedEmbeds = renderedBlocks.filter((block) => block.kind === "iframe" && (!safeHttpsUrl(block.embedUrl) || !block.accessibleTitle.trim())).length;
+  const missingEmbedFallbacks = renderedBlocks.filter((block) => block.kind === "iframe" && safeHttpsUrl(block.embedUrl) && !safeHttpsUrl(block.fallbackUrl)).length;
+  const unfinishedQuestions = renderedBlocks.filter((block) => block.kind === "question" && !questionCanBeGraded(block)).length;
   let unfinishedButtons = 0;
   let unsupportedInteractions = 0;
-  document.blocks.forEach((block) => {
+  renderedBlocks.forEach((block) => {
     const interactions = block.interactions ?? [];
     if (block.kind !== "button") {
       unsupportedInteractions += interactions.filter((interaction) => interaction.action !== "focus").length;
@@ -750,72 +1025,28 @@ export function createLessonHtmlExport(
   const presetId = getLessonThemePresetId(document.theme);
   const preset = getLessonThemePreset(presetId);
   const assets = new Map(document.assets.map((asset) => [asset.id, asset]));
+  const graph = resolveExportSectionGraph(document);
   const targetDomIds = new Map<string, string>();
-  document.blocks.forEach((block, index) => {
-    if (!targetDomIds.has(block.id)) targetDomIds.set(block.id, `bw-block-${index + 1}`);
+  graph.blocks.forEach(({ block, globalIndex }) => {
+    if (!targetDomIds.has(block.id)) targetDomIds.set(block.id, `bw-block-${globalIndex + 1}`);
   });
-  const heroCover = resolveHeroCover(document.heroCover);
-  const heroPresentation = resolveLessonHeroPresentation(document.heroPresentation, document.heroCover);
-  const heroCoverClass = `${heroCover ? " has-cover" : ""} cover-overlay-${heroPresentation.overlay}${heroPresentation.showPattern ? " has-pattern" : ""}${heroPresentation.showMotif ? " has-motif" : ""}`;
-  const heroCoverImage = heroCover
-    ? `<img class="lesson-hero-cover cover-position-${heroCover.focalPosition}" src="${escapeHtml(heroCover.url)}" alt="" aria-hidden="true" decoding="async" referrerpolicy="no-referrer">`
-    : "";
-  const heroCoverScrim = heroCover && heroPresentation.overlay !== "off"
-    ? `<span class="lesson-hero-cover-scrim cover-overlay-${heroPresentation.overlay}" aria-hidden="true"></span>`
-    : "";
-  const heroPattern = heroPresentation.showPattern
-    ? `<span class="lesson-hero-pattern" aria-hidden="true"></span>`
-    : "";
-  const heroMotif = heroPresentation.showMotif
-    ? `<span class="lesson-hero-mark" aria-hidden="true"></span>`
-    : "";
-
-  const outcomesValue = resolveLessonOutcomesPresentation(document.outcomesPresentation);
-  const outcomesPresentation = resolveSectionPresentation(outcomesValue.mode, outcomesValue.itemsPerPage);
-  const outcomesImage = resolveOutcomesImage(outcomesValue.image);
-  const syllabusLinks = new Map<number, LessonSyllabusLink>();
-  (outcomesValue.syllabusLinks ?? []).forEach((link) => {
-    const safeLink = safeSyllabusLink(link, document.brief.outcomes.length);
-    if (safeLink && !syllabusLinks.has(safeLink.outcomeIndex)) syllabusLinks.set(safeLink.outcomeIndex, safeLink);
-  });
-  const indexedOutcomes = document.brief.outcomes.map((text, index) => ({ text, index }));
-  const outcomePages = chunkItems(indexedOutcomes, outcomesPresentation);
-  const outcomesPagesHtml = outcomePages.map((page, pageIndex) => {
-    const items = page.map(({ text, index }) => {
-      const syllabusLink = syllabusLinks.get(index);
-      const link = syllabusLink
-        ? `<a class="syllabus-link" href="${escapeHtml(syllabusLink.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(syllabusLink.label)}<span class="sr-only"> (opens in a new tab)</span></a>`
-        : "";
-      return `<li><span class="outcome-number" aria-hidden="true">${String(index + 1).padStart(2, "0")}</span><div class="outcome-copy"><p>${escapeHtml(text)}</p>${link}</div></li>`;
-    }).join("");
-    return `<div class="section-deck-page outcomes-page" data-deck-page data-page-index="${pageIndex}" role="group" aria-label="Learning outcomes page ${pageIndex + 1} of ${outcomePages.length}"><ol class="outcome-list">${items}</ol></div>`;
-  }).join("");
-  const outcomesDeck = `<div class="section-deck outcomes-deck" data-section-deck data-deck-mode="${outcomesPresentation.mode}"><div data-deck-pages>${outcomesPagesHtml}</div>${renderDeckPager("Learning outcomes pages", outcomePages.length)}</div>`;
-  const outcomesPlacement = outcomesImage?.placement ?? "none";
-  const outcomesForegroundImage = outcomesImage && outcomesImage.placement !== "background"
-    ? `<figure class="lesson-outcomes-image"><img src="${escapeHtml(outcomesImage.url)}" alt="${escapeHtml(outcomesImage.altText)}" loading="lazy" decoding="async" referrerpolicy="no-referrer"></figure>`
-    : "";
-  const outcomesBackgroundImage = outcomesImage?.placement === "background"
-    ? `<img class="lesson-outcomes-background-image" src="${escapeHtml(outcomesImage.url)}" alt="${escapeHtml(outcomesImage.altText)}" loading="lazy" decoding="async" referrerpolicy="no-referrer"><span class="lesson-outcomes-background-scrim" aria-hidden="true"></span>`
-    : "";
-
-  const contentValue = resolveLessonContentPresentation(document.contentPresentation);
-  const contentPresentation = resolveSectionPresentation(contentValue.mode, contentValue.itemsPerPage);
-  const contentLayout = safeContentLayout(contentValue.layout);
-  const indexedBlocks = document.blocks.map((block, index) => ({ block, index }));
-  const contentPages = chunkItems(indexedBlocks, contentPresentation);
-  const blocks = contentPages.map((page, pageIndex) => {
-    const pageBlocks = page.map(({ block, index }) => renderBlock(block, assets, index, targetDomIds)).join("\n");
-    return `<div class="section-deck-page lesson-content-page" data-deck-page data-page-index="${pageIndex}" role="group" aria-label="Lesson content page ${pageIndex + 1} of ${contentPages.length}">${pageBlocks}</div>`;
+  const sectionHtml = graph.sections.map((reference, index) => {
+    const nextSectionId = graph.sections[index + 1]?.domId;
+    if (reference.section.type === "title") return renderTitleSection(reference, document, preset.label, nextSectionId);
+    if (reference.section.type === "outcomes") return renderOutcomesSection(reference, document);
+    if (reference.section.type === "content" || reference.section.type === "practice" || reference.section.type === "recap") {
+      return renderBlockSection(reference, assets, targetDomIds);
+    }
+    return renderDesignedSection(reference);
   }).join("\n");
-  const contentDeck = `<div class="lesson-content-flow layout-${contentLayout} section-deck" data-section-deck data-deck-mode="${contentPresentation.mode}" data-content-layout="${contentLayout}"><div data-deck-pages>${blocks}</div>${renderDeckPager("Lesson content pages", contentPages.length)}<noscript><p class="question-unavailable">Without JavaScript, paced pages are shown as one continuous lesson and interactive controls are unavailable.</p></noscript></div>`;
+  const sectionNavigation = renderSectionNavigation(graph.sections);
   const bundledWidgetKeys = new Set(options.bundledWidgetRegistryKeys ?? []);
   const exportableWidgets = getLessonExportableWidgets(document)
     .filter((widget) => bundledWidgetKeys.has(widget.registryKey));
   const widgetTray = renderWidgetTray(exportableWidgets);
   const htmlStyle = HTML_STYLE + (exportableWidgets.length ? WIDGET_STYLE : "");
   const htmlScript = HTML_SCRIPT + (exportableWidgets.length ? WIDGET_SCRIPT : "");
-  const warnings = exportWarnings(document, options.bundledWidgetRegistryKeys);
+  const warnings = exportWarnings(document, graph, options.bundledWidgetRegistryKeys);
   const imageOrigins = new Set<string>();
   const mediaOrigins = new Set<string>();
   const frameOrigins = new Set<string>();
@@ -825,28 +1056,36 @@ export function createLessonHtmlExport(
     if (isEmbeddedImageSource(safeSource)) imageOrigins.add("data:");
     else imageOrigins.add(new URL(safeSource).origin);
   };
-  if (heroCover) addImageSource(heroCover.url);
-  if (outcomesImage) addImageSource(outcomesImage.url);
-  document.blocks.forEach((block) => {
-    if (block.kind === "image") addImageSource(assets.get(block.assetId)?.url);
+  graph.sections.forEach(({ section }) => {
+    if (section.type === "title") addImageSource(resolveHeroCover(section.presentation.cover)?.url);
+    if (section.type === "outcomes") addImageSource(resolveOutcomesImage(section.presentation.image)?.url);
+  });
+  graph.blocks.forEach(({ block }) => {
+    if (block.kind === "image") {
+      const asset = assets.get(block.assetId);
+      if (asset?.status === "ready" && asset.altTextDraft?.trim()) addImageSource(asset.url);
+    }
     if (block.kind === "video") {
-      const source = safeHttpsUrl(assets.get(block.assetId)?.url);
+      const asset = assets.get(block.assetId);
+      const source = asset?.status === "ready" ? safeHttpsUrl(asset.url) : undefined;
       if (source) mediaOrigins.add(new URL(source).origin);
     }
     if (block.kind === "iframe") {
-      const source = safeHttpsUrl(block.embedUrl);
+      const source = block.accessibleTitle.trim() ? safeHttpsUrl(block.embedUrl) : undefined;
       if (source) frameOrigins.add(new URL(source).origin);
     }
   });
   if (exportableWidgets.length) frameOrigins.add("'self'");
   const sources = (origins: Set<string>) => origins.size ? [...origins].sort().join(" ") : "'none'";
   const styleHash = exportableWidgets.length
-    ? "xom8qJGbvNhn6yT0j2EqBl7K0L7mCvfM47AC9mx4now="
-    : "JG+oeb6NRae24vayeo6OyN5I10JlxrJ5AL5S1enUDsY=";
+    ? "h0O0+HU5lKt4dr4o5lhjlfJ5i2rz0d/zIEETuDuCrOQ="
+    : "QD+RKimVl1HJSm16xu6CpCan3odCNPeFEepUg1sLQwQ=";
   const scriptHash = exportableWidgets.length
-    ? "0ghk96ngpajeUwN5dM9zMxIfJTEryIb6xdsXUakdrEE="
-    : "6ruKO/BXZjXQ4XBjsS0YMh6at2oMG9F9hobhTx5WTvM=";
+    ? "/LoqzY3Jfy2vQVeq+6ZGHBRdNTH52/4zITdFzwucLkg="
+    : "e0yhroMhau6rtU+nTjmJh+WYbSSG59tUs0z+lw23GYI=";
   const csp = `default-src 'none'; base-uri 'none'; object-src 'none'; script-src 'sha256-${scriptHash}'; script-src-attr 'none'; style-src 'sha256-${styleHash}'; style-src-attr 'none'; img-src ${sources(imageOrigins)}; media-src ${sources(mediaOrigins)}; frame-src ${sources(frameOrigins)}; connect-src 'none'; font-src 'none'; form-action 'none'`;
+  const firstSectionId = graph.sections[0]?.domId ?? "lesson-content";
+  const progressMax = Math.max(1, graph.sections.length);
   const html = `<!doctype html>
 <html lang="en">
 <head>
@@ -858,11 +1097,12 @@ export function createLessonHtmlExport(
 <title>${escapeHtml(document.title)}</title>
 <style>${htmlStyle}</style>
 </head>
-<body class="theme-${presetId}">
-<a class="skip-link" href="#lesson-content">Skip to lesson</a>
-<div class="reading-progress" aria-hidden="true"><progress id="reading-progress-bar" max="1" value="0"></progress></div>
-<header class="lesson-hero${heroCoverClass}" data-section-type="title" aria-labelledby="lesson-title">${heroCoverImage}${heroCoverScrim}${heroPattern}<div class="lesson-hero-inner"><div class="hero-wordmark"><span class="hero-mark" aria-hidden="true">B</span><span>Blockwise lesson</span></div><p class="lesson-kicker">A guided learning experience</p><h1 id="lesson-title">${escapeHtml(document.title)}</h1><div class="lesson-meta"><span>${escapeHtml(document.brief.durationMinutes)} minutes</span><span>${escapeHtml(document.brief.outcomes.length)} learning outcome${document.brief.outcomes.length === 1 ? "" : "s"}</span><span>${escapeHtml(preset.label)} theme</span></div><a class="hero-start" href="#lesson-outcomes">View learning outcomes <span aria-hidden="true">&darr;</span></a></div>${heroMotif}</header>
-<main id="lesson-content" class="lesson-main" data-lesson-root><p id="focus-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></p><section id="lesson-outcomes" class="lesson-outcomes-section outcomes-image-${outcomesPlacement}" data-section-type="outcomes" data-paging-mode="${outcomesPresentation.mode}" aria-labelledby="outcomes-title">${outcomesBackgroundImage}<div class="outcomes-inner">${outcomesForegroundImage}<div class="outcomes-copy"><p class="section-kicker">Before you begin</p><h2 id="outcomes-title">What you&rsquo;ll be able to do</h2><p>Keep these goals in view as you work through the explanation, examples and practice.</p></div><div class="outcomes-goals">${outcomesDeck}</div></div></section><section class="lesson-content-section" data-section-type="content" data-paging-mode="${contentPresentation.mode}" data-content-layout="${contentLayout}" aria-labelledby="content-title"><div class="lesson-content-inner"><header class="content-intro"><p class="section-kicker">Lesson content</p><h2 id="content-title">Learn it, see it, try it.</h2><p>Move through each idea in sequence. Interactive checks appear at the point where they are most useful.</p></header>${contentDeck}</div></section></main>${widgetTray}
+<body class="theme-${presetId}${exportableWidgets.length ? " has-learner-widgets" : ""}">
+<a class="skip-link" href="#${firstSectionId}">Skip to lesson</a>
+<div class="reading-progress" aria-hidden="true"><progress id="reading-progress-bar" max="${progressMax}" value="1"></progress></div>
+${sectionNavigation}
+<noscript><p class="no-script-note">Paced pages are expanded below. Interactive questions, focus controls, and lesson tools require JavaScript.</p></noscript>
+<main id="lesson-content" class="lesson-main" data-lesson-root><p id="focus-status" class="sr-only" role="status" aria-live="polite" aria-atomic="true"></p>${sectionHtml}</main>${widgetTray}
 <dialog id="lesson-modal" class="lesson-modal" data-lesson-modal aria-labelledby="lesson-modal-title"><header class="lesson-modal-head"><h2 id="lesson-modal-title" data-modal-title>Lesson detail</h2><button type="button" class="lesson-modal-close" data-modal-close>Close</button></header><div class="lesson-modal-content" data-modal-content></div></dialog>
 <footer class="lesson-footer">Created with Blockwise &middot; learner lesson export</footer>
 <script>${htmlScript}</script>

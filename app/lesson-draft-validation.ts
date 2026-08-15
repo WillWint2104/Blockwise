@@ -6,17 +6,12 @@ import {
 
 import {
   BLOCK_SCHEMA_VERSION,
-  CONTENT_LAYOUTS,
-  HERO_COVER_FOCAL_POSITIONS,
-  HERO_COVER_OVERLAYS,
   MAX_BUTTON_SYMBOL_LENGTH,
-  MAX_SECTION_ITEMS_PER_PAGE,
-  OUTCOMES_IMAGE_PLACEMENTS,
-  SECTION_PAGING_MODES,
   type LessonDocument,
   type LessonValidationResult,
   migrateLessonDocument,
   validateLessonDocument,
+  validateLessonSections,
 } from "./lesson-document";
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -24,9 +19,6 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 const hasText = (value: unknown): value is string =>
   typeof value === "string" && value.trim().length > 0;
-
-const isOneOf = <T extends string>(options: readonly T[], value: unknown): value is T =>
-  typeof value === "string" && options.includes(value as T);
 
 const isSecureUrl = (value: unknown) => {
   if (!hasText(value)) return false;
@@ -73,74 +65,6 @@ export function validateLessonDraft(input: unknown): LessonValidationResult {
   }
 
   let embeddedImageSourceChars = 0;
-  const heroCover = lesson.heroCover;
-  if (heroCover !== undefined) {
-    if (!isRecord(heroCover)) {
-      errors.push("heroCover must be an object.");
-    } else {
-      if (!isSafeImageSource(heroCover.url)) errors.push("heroCover.url must be a safe PNG, JPEG, WebP upload or credential-free HTTPS URL.");
-      if (isEmbeddedImageSource(heroCover.url)) embeddedImageSourceChars += heroCover.url.length;
-      if (!isOneOf(HERO_COVER_FOCAL_POSITIONS, heroCover.focalPosition)) errors.push("heroCover.focalPosition must be one of " + HERO_COVER_FOCAL_POSITIONS.join(", ") + ".");
-      if (heroCover.overlay !== undefined && !isOneOf(HERO_COVER_OVERLAYS, heroCover.overlay)) errors.push("heroCover.overlay must be one of " + HERO_COVER_OVERLAYS.join(", ") + ".");
-      if (heroCover.fileName !== undefined && typeof heroCover.fileName !== "string") errors.push("heroCover.fileName must be a string.");
-    }
-  }
-
-  const heroPresentation = lesson.heroPresentation;
-  if (heroPresentation !== undefined) {
-    if (!isRecord(heroPresentation)) {
-      errors.push("heroPresentation must be an object.");
-    } else {
-      if (!isOneOf(HERO_COVER_OVERLAYS, heroPresentation.overlay)) errors.push("heroPresentation.overlay must be one of " + HERO_COVER_OVERLAYS.join(", ") + ".");
-      if (typeof heroPresentation.showPattern !== "boolean") errors.push("heroPresentation.showPattern must be a boolean.");
-      if (typeof heroPresentation.showMotif !== "boolean") errors.push("heroPresentation.showMotif must be a boolean.");
-    }
-  }
-
-  const outcomeCount = isRecord(brief) && Array.isArray(brief.outcomes) ? brief.outcomes.length : 0;
-  const outcomesPresentation = lesson.outcomesPresentation;
-  if (outcomesPresentation !== undefined) {
-    if (!isRecord(outcomesPresentation)) {
-      errors.push("outcomesPresentation must be an object.");
-    } else {
-      if (!isOneOf(SECTION_PAGING_MODES, outcomesPresentation.mode)) errors.push("outcomesPresentation.mode must be scroll, chunked, or single.");
-      if (!Number.isInteger(outcomesPresentation.itemsPerPage) || Number(outcomesPresentation.itemsPerPage) < 1 || Number(outcomesPresentation.itemsPerPage) > MAX_SECTION_ITEMS_PER_PAGE) errors.push(`outcomesPresentation.itemsPerPage must be a whole number from 1 to ${MAX_SECTION_ITEMS_PER_PAGE}.`);
-      if (outcomesPresentation.image !== undefined) {
-        if (!isRecord(outcomesPresentation.image)) {
-          errors.push("outcomesPresentation.image must be an object.");
-        } else {
-          const image = outcomesPresentation.image;
-          if (!isSafeImageSource(image.url)) errors.push("outcomesPresentation.image.url must be a safe PNG, JPEG, WebP upload or credential-free HTTPS URL.");
-          if (isEmbeddedImageSource(image.url)) embeddedImageSourceChars += image.url.length;
-          if (typeof image.altText !== "string") errors.push("outcomesPresentation.image.altText must be a string.");
-          if (!isOneOf(OUTCOMES_IMAGE_PLACEMENTS, image.placement)) errors.push("outcomesPresentation.image.placement must be top, left, right, or background.");
-          if (image.fileName !== undefined && typeof image.fileName !== "string") errors.push("outcomesPresentation.image.fileName must be a string.");
-        }
-      }
-      if (outcomesPresentation.syllabusLinks !== undefined) {
-        if (!Array.isArray(outcomesPresentation.syllabusLinks)) {
-          errors.push("outcomesPresentation.syllabusLinks must be an array.");
-        } else outcomesPresentation.syllabusLinks.forEach((link, index) => {
-          const path = `outcomesPresentation.syllabusLinks[${index}]`;
-          if (!isRecord(link)) { errors.push(`${path} must be an object.`); return; }
-          if (!Number.isInteger(link.outcomeIndex) || Number(link.outcomeIndex) < 0 || Number(link.outcomeIndex) >= outcomeCount) errors.push(`${path}.outcomeIndex must reference an existing outcome.`);
-          if (typeof link.label !== "string") errors.push(`${path}.label must be a string.`);
-          if (!isSecureUrl(link.url)) errors.push(`${path}.url must be a secure credential-free HTTPS URL.`);
-        });
-      }
-    }
-  }
-
-  const contentPresentation = lesson.contentPresentation;
-  if (contentPresentation !== undefined) {
-    if (!isRecord(contentPresentation)) {
-      errors.push("contentPresentation must be an object.");
-    } else {
-      if (!isOneOf(SECTION_PAGING_MODES, contentPresentation.mode)) errors.push("contentPresentation.mode must be scroll, chunked, or single.");
-      if (!Number.isInteger(contentPresentation.itemsPerPage) || Number(contentPresentation.itemsPerPage) < 1 || Number(contentPresentation.itemsPerPage) > MAX_SECTION_ITEMS_PER_PAGE) errors.push(`contentPresentation.itemsPerPage must be a whole number from 1 to ${MAX_SECTION_ITEMS_PER_PAGE}.`);
-      if (!isOneOf(CONTENT_LAYOUTS, contentPresentation.layout)) errors.push("contentPresentation.layout must be flow, cards, or spotlight.");
-    }
-  }
 
   const assetIds = new Set<string>();
   const assetKinds = new Map<string, string>();
@@ -168,8 +92,6 @@ export function validateLessonDraft(input: unknown): LessonValidationResult {
       if (asset.transcript !== undefined && typeof asset.transcript !== "string") errors.push(`${path}.transcript must be a string.`);
     });
   }
-
-  if (embeddedImageSourceChars > MAX_LESSON_EMBEDDED_IMAGE_SOURCE_CHARS) errors.push("Embedded lesson images exceed the local recovery and portable JSON budget.");
 
   const blockIds = new Set<string>();
   const interactionTargets: { path: string; targetId: string }[] = [];
@@ -251,6 +173,14 @@ export function validateLessonDraft(input: unknown): LessonValidationResult {
     });
   }
   interactionTargets.forEach(({ path, targetId }) => { if (!blockIds.has(targetId)) errors.push(`${path}.targetId must reference an existing block.`); });
+
+  const sectionValidation = validateLessonSections(lesson.sections, lesson.blocks, brief, "draft");
+  errors.push(...sectionValidation.errors);
+  const canonicalSectionImageChars = sectionValidation.embeddedImageSources.reduce(
+    (total, source) => total + source.length,
+    0,
+  );
+  if (embeddedImageSourceChars + canonicalSectionImageChars > MAX_LESSON_EMBEDDED_IMAGE_SOURCE_CHARS) errors.push("Embedded lesson images exceed the local recovery and portable JSON budget.");
 
   if (!Array.isArray(lesson.widgets)) errors.push("widgets must be an array.");
   else lesson.widgets.forEach((widget, index) => {

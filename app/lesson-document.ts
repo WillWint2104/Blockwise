@@ -3,8 +3,17 @@ import {
   isEmbeddedImageSource,
   isSafeImageSource,
 } from "./image-source";
+import {
+  LESSON_SECTION_REGISTRY,
+  getAllowedBlockKinds,
+  isLessonSectionType,
+  sectionAcceptsBlocks,
+  type LessonSectionPresentation as LessonSectionVariant,
+  type LessonSectionType,
+} from "./lesson-section-registry";
 
-export const LESSON_SCHEMA_VERSION = "1.1" as const;
+export const LESSON_SCHEMA_VERSION = "1.2" as const;
+export const PREVIOUS_LESSON_SCHEMA_VERSION = "1.1" as const;
 export const LEGACY_LESSON_SCHEMA_VERSION = "1.0" as const;
 export const BLOCK_SCHEMA_VERSION = 1 as const;
 
@@ -125,6 +134,71 @@ export function resolveLessonContentPresentation(
     layout: presentation?.layout ?? DEFAULT_LESSON_CONTENT_PRESENTATION.layout,
   };
 }
+
+export type LessonTitleSectionPresentation = LessonHeroPresentation & {
+  variant: "immersive-hero";
+  cover?: LessonHeroCover;
+};
+
+export type LessonOutcomesSectionPresentation = LessonOutcomesPresentation & {
+  variant: "outcome-overview";
+};
+
+export type LessonContentSectionPresentation = LessonContentPresentation & {
+  variant: "editorial-flow";
+};
+
+export type LessonPracticeSectionPresentation = LessonContentPresentation & {
+  variant: "guided-practice";
+};
+
+export type LessonRecapSectionPresentation = LessonContentPresentation & {
+  variant: "summary";
+};
+
+export type LessonTransitionSectionPresentation = {
+  variant: "chapter-transition";
+};
+
+export type LessonCompletionSectionPresentation = {
+  variant: "celebration";
+};
+
+type LessonSectionBase<
+  TType extends LessonSectionType,
+  TPresentation extends { variant: LessonSectionVariant },
+> = {
+  /** Persisted identity; never derived from the section's current array index. */
+  id: string;
+  type: TType;
+  title: string;
+  body: string;
+  presentation: TPresentation;
+  /** Ordered references into LessonDocument.blocks, which remains canonical. */
+  blockIds: string[];
+};
+
+export type LessonTitleSection = LessonSectionBase<"title", LessonTitleSectionPresentation>;
+export type LessonOutcomesSection = LessonSectionBase<"outcomes", LessonOutcomesSectionPresentation>;
+export type LessonTransitionSection = LessonSectionBase<"transition", LessonTransitionSectionPresentation>;
+export type LessonContentSection = LessonSectionBase<"content", LessonContentSectionPresentation>;
+export type LessonPracticeSection = LessonSectionBase<"practice", LessonPracticeSectionPresentation>;
+export type LessonRecapSection = LessonSectionBase<"recap", LessonRecapSectionPresentation>;
+export type LessonCompletionSection = LessonSectionBase<"completion", LessonCompletionSectionPresentation>;
+
+export type LessonSection =
+  | LessonTitleSection
+  | LessonOutcomesSection
+  | LessonTransitionSection
+  | LessonContentSection
+  | LessonPracticeSection
+  | LessonRecapSection
+  | LessonCompletionSection;
+
+export type LessonSectionOfType<TType extends LessonSectionType> = Extract<
+  LessonSection,
+  { type: TType }
+>;
 
 export type BlockInteraction = {
   id: string;
@@ -251,10 +325,7 @@ export type LessonDocument = {
   title: string;
   brief: LessonBrief;
   theme: LessonTheme;
-  heroCover?: LessonHeroCover;
-  heroPresentation?: LessonHeroPresentation;
-  outcomesPresentation?: LessonOutcomesPresentation;
-  contentPresentation?: LessonContentPresentation;
+  sections: LessonSection[];
   blocks: LessonBlock[];
   assets: AssetIntent[];
   widgets: LessonWidgetReference[];
@@ -269,7 +340,11 @@ export type LessonReadinessResult =
   | { ready: false; document?: LessonDocument; errors: string[] };
 
 export type LessonMigrationResult =
-  | { ok: true; document: Record<string, unknown>; migratedFrom?: typeof LEGACY_LESSON_SCHEMA_VERSION }
+  | {
+    ok: true;
+    document: Record<string, unknown>;
+    migratedFrom?: typeof LEGACY_LESSON_SCHEMA_VERSION | typeof PREVIOUS_LESSON_SCHEMA_VERSION;
+  }
   | { ok: false; errors: string[] };
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -286,35 +361,377 @@ const isSecureUrl = (value: unknown) => {
   }
 };
 
+export function createDefaultLessonSection<TType extends LessonSectionType>(
+  type: TType,
+  id: string,
+): LessonSectionOfType<TType>;
+export function createDefaultLessonSection(
+  type: LessonSectionType,
+  id: string,
+): LessonSection {
+  if (!hasText(id)) throw new Error("A stable section id is required.");
+  const base = {
+    id,
+    type,
+    title: LESSON_SECTION_REGISTRY[type].label,
+    body: "",
+    blockIds: [],
+  };
+  const contentPresentation = resolveLessonContentPresentation();
+
+  switch (type) {
+    case "title":
+      return {
+        ...base,
+        type: "title",
+        presentation: {
+          variant: LESSON_SECTION_REGISTRY.title.defaultPresentation,
+          ...resolveLessonHeroPresentation(),
+        },
+      };
+    case "outcomes":
+      return {
+        ...base,
+        type: "outcomes",
+        presentation: {
+          variant: LESSON_SECTION_REGISTRY.outcomes.defaultPresentation,
+          ...resolveLessonOutcomesPresentation(),
+        },
+      };
+    case "content":
+      return {
+        ...base,
+        type: "content",
+        presentation: {
+          variant: LESSON_SECTION_REGISTRY.content.defaultPresentation,
+          ...contentPresentation,
+        },
+      };
+    case "practice":
+      return {
+        ...base,
+        type: "practice",
+        presentation: {
+          variant: LESSON_SECTION_REGISTRY.practice.defaultPresentation,
+          ...contentPresentation,
+        },
+      };
+    case "recap":
+      return {
+        ...base,
+        type: "recap",
+        presentation: {
+          variant: LESSON_SECTION_REGISTRY.recap.defaultPresentation,
+          ...contentPresentation,
+        },
+      };
+    case "transition":
+      return {
+        ...base,
+        type: "transition",
+        presentation: {
+          variant: LESSON_SECTION_REGISTRY.transition.defaultPresentation,
+        },
+      };
+    case "completion":
+      return {
+        ...base,
+        type: "completion",
+        presentation: {
+          variant: LESSON_SECTION_REGISTRY.completion.defaultPresentation,
+        },
+      };
+  }
+  throw new Error(`Unsupported lesson section type: ${String(type)}`);
+}
+
+function migrateFixedLessonSections(input: Record<string, unknown>): LessonSection[] {
+  const title = createDefaultLessonSection("title", "section-title");
+  title.title = typeof input.title === "string" ? input.title : title.title;
+  title.presentation = {
+    ...title.presentation,
+    ...(isRecord(input.heroPresentation) ? input.heroPresentation : {}),
+    ...(input.heroCover !== undefined ? { cover: input.heroCover } : {}),
+    variant: LESSON_SECTION_REGISTRY.title.defaultPresentation,
+  } as LessonTitleSectionPresentation;
+
+  const outcomes = createDefaultLessonSection("outcomes", "section-outcomes");
+  outcomes.presentation = {
+    ...outcomes.presentation,
+    ...(isRecord(input.outcomesPresentation) ? input.outcomesPresentation : {}),
+    variant: LESSON_SECTION_REGISTRY.outcomes.defaultPresentation,
+  } as LessonOutcomesSectionPresentation;
+
+  const content = createDefaultLessonSection("content", "section-content");
+  content.presentation = {
+    ...content.presentation,
+    ...(isRecord(input.contentPresentation) ? input.contentPresentation : {}),
+    variant: LESSON_SECTION_REGISTRY.content.defaultPresentation,
+  } as LessonContentSectionPresentation;
+  content.blockIds = Array.isArray(input.blocks)
+    ? input.blocks.flatMap((block) => isRecord(block) && hasText(block.id) ? [block.id] : [])
+    : [];
+
+  return [title, outcomes, content];
+}
+
+function stripLegacySectionFields(input: Record<string, unknown>): Record<string, unknown> {
+  const canonical = { ...input };
+  delete canonical.heroCover;
+  delete canonical.heroPresentation;
+  delete canonical.outcomesPresentation;
+  delete canonical.contentPresentation;
+  return canonical;
+}
+
 export function migrateLessonDocument(input: unknown): LessonMigrationResult {
   if (!isRecord(input)) return { ok: false, errors: ["Lesson JSON must be an object."] };
   if (input.schemaVersion === LESSON_SCHEMA_VERSION) {
-    return { ok: true, document: { ...input } };
+    return { ok: true, document: stripLegacySectionFields(input) };
   }
-  if (input.schemaVersion === LEGACY_LESSON_SCHEMA_VERSION) {
+  if (
+    input.schemaVersion === PREVIOUS_LESSON_SCHEMA_VERSION ||
+    input.schemaVersion === LEGACY_LESSON_SCHEMA_VERSION
+  ) {
     const legacyBlocks = Array.isArray(input.blocks) ? input.blocks : [];
-    const unsupportedQuestion = legacyBlocks.find((block) => isRecord(block) && block.kind === "question" && block.questionType !== "numeric");
-    if (unsupportedQuestion) {
+    const isVersionOne = input.schemaVersion === LEGACY_LESSON_SCHEMA_VERSION;
+    const unsupportedQuestion = isVersionOne
+      ? legacyBlocks.find((block) => isRecord(block) && block.kind === "question" && block.questionType !== "numeric")
+      : undefined;
+    if (isVersionOne && unsupportedQuestion) {
       return { ok: false, errors: ["Schema 1.0 supports only numeric question blocks."] };
     }
-    const blocks = Array.isArray(input.blocks)
+    const blocks = isVersionOne && Array.isArray(input.blocks)
       ? input.blocks.map((block) => isRecord(block) && block.kind === "question"
         ? { ...block, reviewStatus: "reviewed" }
         : block)
       : input.blocks;
+    const migrated = { ...input, schemaVersion: LESSON_SCHEMA_VERSION, blocks };
+    const sections = migrateFixedLessonSections(migrated);
     return {
       ok: true,
-      document: { ...input, schemaVersion: LESSON_SCHEMA_VERSION, blocks },
-      migratedFrom: LEGACY_LESSON_SCHEMA_VERSION,
+      document: stripLegacySectionFields({
+        ...migrated,
+        sections,
+      }),
+      migratedFrom: input.schemaVersion,
     };
   }
-  return { ok: false, errors: [`schemaVersion must be "${LESSON_SCHEMA_VERSION}" or migratable from "${LEGACY_LESSON_SCHEMA_VERSION}".`] };
+  return {
+    ok: false,
+    errors: [
+      `schemaVersion must be "${LESSON_SCHEMA_VERSION}" or migratable from "${PREVIOUS_LESSON_SCHEMA_VERSION}" or "${LEGACY_LESSON_SCHEMA_VERSION}".`,
+    ],
+  };
+}
+
+export type LessonSectionValidationMode = "draft" | "publication";
+
+export type LessonSectionValidationResult = {
+  errors: string[];
+  embeddedImageSources: string[];
+};
+
+/**
+ * Validates the persisted section graph independently of block authoring
+ * completeness. Drafts may leave blocks unassigned while authors reorganise;
+ * a publishable lesson must assign every canonical block exactly once.
+ */
+export function validateLessonSections(
+  sections: unknown,
+  blocks: unknown,
+  brief: unknown,
+  mode: LessonSectionValidationMode,
+): LessonSectionValidationResult {
+  const errors: string[] = [];
+  const embeddedImageSources: string[] = [];
+  if (!Array.isArray(sections)) {
+    return { errors: ["sections must be an array."], embeddedImageSources };
+  }
+
+  const blockById = new Map<string, Record<string, unknown>>();
+  if (Array.isArray(blocks)) {
+    blocks.forEach((block) => {
+      if (isRecord(block) && hasText(block.id) && !blockById.has(block.id)) {
+        blockById.set(block.id, block);
+      }
+    });
+  }
+
+  const outcomeCount = isRecord(brief) && Array.isArray(brief.outcomes)
+    ? brief.outcomes.length
+    : 0;
+  const sectionIds = new Set<string>();
+  const sectionTypeCounts = new Map<LessonSectionType, number>();
+  const assignedBlockIds = new Map<string, string>();
+  const completionIndexes: number[] = [];
+
+  sections.forEach((section, sectionIndex) => {
+    const path = `sections[${sectionIndex}]`;
+    if (!isRecord(section)) {
+      errors.push(`${path} must be an object.`);
+      return;
+    }
+
+    if (!hasText(section.id)) errors.push(`${path}.id is required.`);
+    else if (sectionIds.has(section.id)) errors.push(`${path}.id must be unique.`);
+    else sectionIds.add(section.id);
+
+    const sectionType = section.type;
+    if (!isLessonSectionType(sectionType)) {
+      errors.push(`${path}.type must be title, outcomes, transition, content, practice, recap, or completion.`);
+    } else {
+      sectionTypeCounts.set(sectionType, (sectionTypeCounts.get(sectionType) ?? 0) + 1);
+      if (sectionType === "completion") completionIndexes.push(sectionIndex);
+    }
+
+    if (mode === "publication") {
+      if (!hasText(section.title)) errors.push(`${path}.title is required.`);
+    } else if (typeof section.title !== "string") {
+      errors.push(`${path}.title must be a string.`);
+    }
+    if (typeof section.body !== "string") errors.push(`${path}.body must be a string.`);
+    else if (
+      mode === "publication" &&
+      (sectionType === "transition" || sectionType === "completion") &&
+      !hasText(section.body)
+    ) {
+      errors.push(`${path}.body is required for ${sectionType} sections.`);
+    }
+
+    const presentation = section.presentation;
+    if (!isRecord(presentation)) {
+      errors.push(`${path}.presentation must be an object.`);
+    } else if (isLessonSectionType(sectionType)) {
+      const expectedVariant = LESSON_SECTION_REGISTRY[sectionType].defaultPresentation;
+      if (presentation.variant !== expectedVariant) {
+        errors.push(`${path}.presentation.variant must be ${expectedVariant}.`);
+      }
+
+      if (sectionType === "title") {
+        if (!isOneOf(HERO_COVER_OVERLAYS, presentation.overlay)) {
+          errors.push(`${path}.presentation.overlay must be one of ${HERO_COVER_OVERLAYS.join(", ")}.`);
+        }
+        if (typeof presentation.showPattern !== "boolean") errors.push(`${path}.presentation.showPattern must be a boolean.`);
+        if (typeof presentation.showMotif !== "boolean") errors.push(`${path}.presentation.showMotif must be a boolean.`);
+        if (presentation.cover !== undefined) {
+          if (!isRecord(presentation.cover)) {
+            errors.push(`${path}.presentation.cover must be an object.`);
+          } else {
+            const cover = presentation.cover;
+            if (!isSafeImageSource(cover.url)) errors.push(`${path}.presentation.cover.url must be a safe PNG, JPEG, WebP upload or credential-free HTTPS URL.`);
+            if (isEmbeddedImageSource(cover.url)) embeddedImageSources.push(cover.url);
+            if (!isOneOf(HERO_COVER_FOCAL_POSITIONS, cover.focalPosition)) errors.push(`${path}.presentation.cover.focalPosition must be one of ${HERO_COVER_FOCAL_POSITIONS.join(", ")}.`);
+            if (cover.overlay !== undefined && !isOneOf(HERO_COVER_OVERLAYS, cover.overlay)) errors.push(`${path}.presentation.cover.overlay must be one of ${HERO_COVER_OVERLAYS.join(", ")}.`);
+            if (cover.fileName !== undefined && typeof cover.fileName !== "string") errors.push(`${path}.presentation.cover.fileName must be a string.`);
+          }
+        }
+      } else if (sectionType === "outcomes") {
+        if (!isOneOf(SECTION_PAGING_MODES, presentation.mode)) errors.push(`${path}.presentation.mode must be scroll, chunked, or single.`);
+        if (!Number.isInteger(presentation.itemsPerPage) || Number(presentation.itemsPerPage) < 1 || Number(presentation.itemsPerPage) > MAX_SECTION_ITEMS_PER_PAGE) {
+          errors.push(`${path}.presentation.itemsPerPage must be a whole number from 1 to ${MAX_SECTION_ITEMS_PER_PAGE}.`);
+        }
+        if (presentation.image !== undefined) {
+          if (!isRecord(presentation.image)) {
+            errors.push(`${path}.presentation.image must be an object.`);
+          } else {
+            const image = presentation.image;
+            if (!isSafeImageSource(image.url)) errors.push(`${path}.presentation.image.url must be a safe PNG, JPEG, WebP upload or credential-free HTTPS URL.`);
+            if (isEmbeddedImageSource(image.url)) embeddedImageSources.push(image.url);
+            if (mode === "publication" ? !hasText(image.altText) : typeof image.altText !== "string") {
+              errors.push(mode === "publication"
+                ? `${path}.presentation.image.altText is required.`
+                : `${path}.presentation.image.altText must be a string.`);
+            }
+            if (!isOneOf(OUTCOMES_IMAGE_PLACEMENTS, image.placement)) errors.push(`${path}.presentation.image.placement must be top, left, right, or background.`);
+            if (image.fileName !== undefined && typeof image.fileName !== "string") errors.push(`${path}.presentation.image.fileName must be a string.`);
+          }
+        }
+        if (presentation.syllabusLinks !== undefined) {
+          if (!Array.isArray(presentation.syllabusLinks)) {
+            errors.push(`${path}.presentation.syllabusLinks must be an array.`);
+          } else {
+            presentation.syllabusLinks.forEach((link, linkIndex) => {
+              const linkPath = `${path}.presentation.syllabusLinks[${linkIndex}]`;
+              if (!isRecord(link)) {
+                errors.push(`${linkPath} must be an object.`);
+                return;
+              }
+              if (!Number.isInteger(link.outcomeIndex) || Number(link.outcomeIndex) < 0 || Number(link.outcomeIndex) >= outcomeCount) errors.push(`${linkPath}.outcomeIndex must reference an existing outcome.`);
+              if (mode === "publication" ? !hasText(link.label) : typeof link.label !== "string") errors.push(mode === "publication" ? `${linkPath}.label is required.` : `${linkPath}.label must be a string.`);
+              if (!isSecureUrl(link.url)) errors.push(`${linkPath}.url must be a secure credential-free HTTPS URL.`);
+            });
+          }
+        }
+      } else if (sectionType === "content" || sectionType === "practice" || sectionType === "recap") {
+        if (!isOneOf(SECTION_PAGING_MODES, presentation.mode)) errors.push(`${path}.presentation.mode must be scroll, chunked, or single.`);
+        if (!Number.isInteger(presentation.itemsPerPage) || Number(presentation.itemsPerPage) < 1 || Number(presentation.itemsPerPage) > MAX_SECTION_ITEMS_PER_PAGE) {
+          errors.push(`${path}.presentation.itemsPerPage must be a whole number from 1 to ${MAX_SECTION_ITEMS_PER_PAGE}.`);
+        }
+        if (!isOneOf(CONTENT_LAYOUTS, presentation.layout)) errors.push(`${path}.presentation.layout must be flow, cards, or spotlight.`);
+      }
+    }
+
+    const blockIds = section.blockIds;
+    if (!Array.isArray(blockIds)) {
+      errors.push(`${path}.blockIds must be an array.`);
+      return;
+    }
+    if (isLessonSectionType(sectionType) && !sectionAcceptsBlocks(sectionType) && blockIds.length > 0) {
+      errors.push(`${path}.blockIds must be empty because ${sectionType} sections are theme-designed.`);
+    }
+
+    const localBlockIds = new Set<string>();
+    blockIds.forEach((blockId, blockIndex) => {
+      const blockPath = `${path}.blockIds[${blockIndex}]`;
+      if (!hasText(blockId)) {
+        errors.push(`${blockPath} must be a block id.`);
+        return;
+      }
+      if (localBlockIds.has(blockId)) errors.push(`${blockPath} must be unique within the section.`);
+      else localBlockIds.add(blockId);
+
+      const previousSection = assignedBlockIds.get(blockId);
+      if (previousSection !== undefined) {
+        errors.push(`${blockPath} duplicates block membership from ${previousSection}.`);
+      } else {
+        assignedBlockIds.set(blockId, path);
+      }
+
+      const block = blockById.get(blockId);
+      if (!block) {
+        errors.push(`${blockPath} must reference an existing block.`);
+      } else if (
+        isLessonSectionType(sectionType) &&
+        sectionAcceptsBlocks(sectionType) &&
+        typeof block.kind === "string" &&
+        !getAllowedBlockKinds(sectionType).includes(block.kind as BlockKind)
+      ) {
+        errors.push(`${blockPath} references a ${block.kind} block, which is not allowed in ${sectionType} sections.`);
+      }
+    });
+  });
+
+  if (mode === "publication") {
+    const firstSection = sections[0];
+    if (!isRecord(firstSection) || firstSection.type !== "title") errors.push("sections[0] must be the lesson title section.");
+    if ((sectionTypeCounts.get("title") ?? 0) !== 1) errors.push("sections must contain exactly one title section.");
+    if ((sectionTypeCounts.get("outcomes") ?? 0) !== 1) errors.push("sections must contain exactly one outcomes section.");
+    if ((sectionTypeCounts.get("content") ?? 0) < 1) errors.push("sections must contain at least one content section.");
+    if (completionIndexes.length > 1) errors.push("sections may contain at most one completion section.");
+    if (completionIndexes.length === 1 && completionIndexes[0] !== sections.length - 1) errors.push("The completion section must be last.");
+    blockById.forEach((_block, blockId) => {
+      if (!assignedBlockIds.has(blockId)) errors.push(`blocks.${blockId} must be assigned to exactly one section.`);
+    });
+  }
+
+  return { errors, embeddedImageSources };
 }
 
 export function validateLessonDocument(input: unknown): LessonValidationResult {
   const errors: string[] = [];
   const migration = migrateLessonDocument(input);
-  if (!migration.ok) return migration;
+  if (!migration.ok) return { ok: false, errors: migration.errors };
   const lesson = migration.document;
 
   if (!hasText(lesson.id)) errors.push("id is required.");
@@ -336,74 +753,6 @@ export function validateLessonDocument(input: unknown): LessonValidationResult {
   if (!isRecord(theme) || !hasText(theme.name) || !hasText(theme.accent) || !hasText(theme.surface)) errors.push("theme requires name, accent, and surface values.");
 
   let embeddedImageSourceChars = 0;
-  const heroCover = lesson.heroCover;
-  if (heroCover !== undefined) {
-    if (!isRecord(heroCover)) {
-      errors.push("heroCover must be an object.");
-    } else {
-      if (!isSafeImageSource(heroCover.url)) errors.push("heroCover.url must be a safe PNG, JPEG, WebP upload or credential-free HTTPS URL.");
-      if (isEmbeddedImageSource(heroCover.url)) embeddedImageSourceChars += heroCover.url.length;
-      if (!isOneOf(HERO_COVER_FOCAL_POSITIONS, heroCover.focalPosition)) errors.push("heroCover.focalPosition must be one of " + HERO_COVER_FOCAL_POSITIONS.join(", ") + ".");
-      if (heroCover.overlay !== undefined && !isOneOf(HERO_COVER_OVERLAYS, heroCover.overlay)) errors.push("heroCover.overlay must be one of " + HERO_COVER_OVERLAYS.join(", ") + ".");
-      if (heroCover.fileName !== undefined && typeof heroCover.fileName !== "string") errors.push("heroCover.fileName must be a string.");
-    }
-  }
-
-  const heroPresentation = lesson.heroPresentation;
-  if (heroPresentation !== undefined) {
-    if (!isRecord(heroPresentation)) {
-      errors.push("heroPresentation must be an object.");
-    } else {
-      if (!isOneOf(HERO_COVER_OVERLAYS, heroPresentation.overlay)) errors.push("heroPresentation.overlay must be one of " + HERO_COVER_OVERLAYS.join(", ") + ".");
-      if (typeof heroPresentation.showPattern !== "boolean") errors.push("heroPresentation.showPattern must be a boolean.");
-      if (typeof heroPresentation.showMotif !== "boolean") errors.push("heroPresentation.showMotif must be a boolean.");
-    }
-  }
-
-  const outcomeCount = isRecord(brief) && Array.isArray(brief.outcomes) ? brief.outcomes.length : 0;
-  const outcomesPresentation = lesson.outcomesPresentation;
-  if (outcomesPresentation !== undefined) {
-    if (!isRecord(outcomesPresentation)) {
-      errors.push("outcomesPresentation must be an object.");
-    } else {
-      if (!isOneOf(SECTION_PAGING_MODES, outcomesPresentation.mode)) errors.push("outcomesPresentation.mode must be scroll, chunked, or single.");
-      if (!Number.isInteger(outcomesPresentation.itemsPerPage) || Number(outcomesPresentation.itemsPerPage) < 1 || Number(outcomesPresentation.itemsPerPage) > MAX_SECTION_ITEMS_PER_PAGE) errors.push(`outcomesPresentation.itemsPerPage must be a whole number from 1 to ${MAX_SECTION_ITEMS_PER_PAGE}.`);
-      if (outcomesPresentation.image !== undefined) {
-        if (!isRecord(outcomesPresentation.image)) {
-          errors.push("outcomesPresentation.image must be an object.");
-        } else {
-          const image = outcomesPresentation.image;
-          if (!isSafeImageSource(image.url)) errors.push("outcomesPresentation.image.url must be a safe PNG, JPEG, WebP upload or credential-free HTTPS URL.");
-          if (isEmbeddedImageSource(image.url)) embeddedImageSourceChars += image.url.length;
-          if (!hasText(image.altText)) errors.push("outcomesPresentation.image.altText is required.");
-          if (!isOneOf(OUTCOMES_IMAGE_PLACEMENTS, image.placement)) errors.push("outcomesPresentation.image.placement must be top, left, right, or background.");
-          if (image.fileName !== undefined && typeof image.fileName !== "string") errors.push("outcomesPresentation.image.fileName must be a string.");
-        }
-      }
-      if (outcomesPresentation.syllabusLinks !== undefined) {
-        if (!Array.isArray(outcomesPresentation.syllabusLinks)) {
-          errors.push("outcomesPresentation.syllabusLinks must be an array.");
-        } else outcomesPresentation.syllabusLinks.forEach((link, index) => {
-          const path = `outcomesPresentation.syllabusLinks[${index}]`;
-          if (!isRecord(link)) { errors.push(`${path} must be an object.`); return; }
-          if (!Number.isInteger(link.outcomeIndex) || Number(link.outcomeIndex) < 0 || Number(link.outcomeIndex) >= outcomeCount) errors.push(`${path}.outcomeIndex must reference an existing outcome.`);
-          if (!hasText(link.label)) errors.push(`${path}.label is required.`);
-          if (!isSecureUrl(link.url)) errors.push(`${path}.url must be a secure credential-free HTTPS URL.`);
-        });
-      }
-    }
-  }
-
-  const contentPresentation = lesson.contentPresentation;
-  if (contentPresentation !== undefined) {
-    if (!isRecord(contentPresentation)) {
-      errors.push("contentPresentation must be an object.");
-    } else {
-      if (!isOneOf(SECTION_PAGING_MODES, contentPresentation.mode)) errors.push("contentPresentation.mode must be scroll, chunked, or single.");
-      if (!Number.isInteger(contentPresentation.itemsPerPage) || Number(contentPresentation.itemsPerPage) < 1 || Number(contentPresentation.itemsPerPage) > MAX_SECTION_ITEMS_PER_PAGE) errors.push(`contentPresentation.itemsPerPage must be a whole number from 1 to ${MAX_SECTION_ITEMS_PER_PAGE}.`);
-      if (!isOneOf(CONTENT_LAYOUTS, contentPresentation.layout)) errors.push("contentPresentation.layout must be flow, cards, or spotlight.");
-    }
-  }
 
   const assets = lesson.assets;
   const assetIds = new Set<string>();
@@ -437,8 +786,6 @@ export function validateLessonDocument(input: unknown): LessonValidationResult {
       if (asset.kind === "video" && asset.status === "ready" && asset.transcriptRequired === true && !hasText(asset.transcript)) errors.push(`${path}.transcript is required when the video is ready.`);
     });
   }
-
-  if (embeddedImageSourceChars > MAX_LESSON_EMBEDDED_IMAGE_SOURCE_CHARS) errors.push("Embedded lesson images exceed the local recovery and portable JSON budget.");
 
   const blocks = lesson.blocks;
   const blockIds = new Set<string>();
@@ -534,6 +881,14 @@ export function validateLessonDocument(input: unknown): LessonValidationResult {
   }
   interactionTargets.forEach(({ path, targetId }) => { if (!blockIds.has(targetId)) errors.push(`${path}.targetId must reference an existing block.`); });
 
+  const sectionValidation = validateLessonSections(lesson.sections, blocks, brief, "publication");
+  errors.push(...sectionValidation.errors);
+  const canonicalSectionImageChars = sectionValidation.embeddedImageSources.reduce(
+    (total, source) => total + source.length,
+    0,
+  );
+  if (embeddedImageSourceChars + canonicalSectionImageChars > MAX_LESSON_EMBEDDED_IMAGE_SOURCE_CHARS) errors.push("Embedded lesson images exceed the local recovery and portable JSON budget.");
+
   if (!Array.isArray(lesson.widgets)) errors.push("widgets must be an array (it may be empty).");
   else lesson.widgets.forEach((widget, index) => {
     if (!isRecord(widget) || !hasText(widget.id) || !hasText(widget.registryKey) || !hasText(widget.launchLabel)) errors.push(`widgets[${index}] requires id, registryKey, and launchLabel.`);
@@ -544,9 +899,8 @@ export function validateLessonDocument(input: unknown): LessonValidationResult {
 
 export function validateLessonReadiness(input: unknown): LessonReadinessResult {
   const validation = validateLessonDocument(input);
-  return validation.ok
-    ? { ready: true, document: validation.document, errors: [] }
-    : { ready: false, errors: validation.errors };
+  if ("errors" in validation) return { ready: false, errors: validation.errors };
+  return { ready: true, document: validation.document, errors: [] };
 }
 
 export const starterLessonDocument: LessonDocument = {
@@ -565,8 +919,53 @@ export const starterLessonDocument: LessonDocument = {
     inclusions: ["Worked example", "Visual placeholder", "Short video placeholder", "Numeric knowledge check"],
   },
   theme: { name: "Blockwise corporate green", accent: "#176B57", surface: "#ffffff" },
-  outcomesPresentation: { mode: "chunked", itemsPerPage: 2 },
-  contentPresentation: { mode: "chunked", itemsPerPage: 3, layout: "flow" },
+  sections: [
+    {
+      id: "section-title",
+      type: "title",
+      title: "Gradient and change",
+      body: "",
+      presentation: {
+        variant: "immersive-hero",
+        overlay: "balanced",
+        showPattern: true,
+        showMotif: true,
+      },
+      blockIds: [],
+    },
+    {
+      id: "section-outcomes",
+      type: "outcomes",
+      title: "Learning outcomes",
+      body: "",
+      presentation: {
+        variant: "outcome-overview",
+        mode: "chunked",
+        itemsPerPage: 2,
+      },
+      blockIds: [],
+    },
+    {
+      id: "section-content",
+      type: "content",
+      title: "Teaching content",
+      body: "",
+      presentation: {
+        variant: "editorial-flow",
+        mode: "chunked",
+        itemsPerPage: 3,
+        layout: "flow",
+      },
+      blockIds: [
+        "block-gradient-intro",
+        "block-key-idea",
+        "block-gradient-image",
+        "block-gradient-video",
+        "block-gradient-rule",
+        "block-gradient-check",
+      ],
+    },
+  ],
   assets: [
     {
       id: "asset-gradient-graph",

@@ -27,6 +27,24 @@ test("groups document failures into actionable publishing work", () => {
   assert.match(readiness.groups[1].issues[0].action, /mark it reviewed/i);
 });
 
+test("maps canonical section presentation failures to their authoring page", () => {
+  const lesson = lessonCopy();
+  const outcomes = lesson.sections.find((section) => section.type === "outcomes");
+  assert.ok(outcomes?.type === "outcomes");
+  outcomes.presentation.image = {
+    url: "https://media.example.edu/outcomes.png",
+    altText: "",
+    placement: "right",
+  };
+
+  const readiness = createLessonPublishReadiness(lesson);
+  const issue = readiness.groups.find((group) => group.id === "outcomes")?.issues[0];
+
+  assert.equal(readiness.canPublish, false);
+  assert.equal(issue?.title, "Describe the outcomes image");
+  assert.match(issue?.action ?? "", /Learning outcomes/i);
+});
+
 test("export omissions block publishing while fallback advice remains optional", () => {
   const lesson = lessonCopy();
   const readiness = createLessonPublishReadiness(lesson, [
@@ -147,6 +165,9 @@ test("deduplicates a button action warning against its exact validation blocker"
     }],
   };
   lesson.blocks.push(button);
+  const contentSection = lesson.sections.find((section) => section.type === "content");
+  assert.ok(contentSection?.type === "content");
+  contentSection.blockIds.push(button.id);
 
   const readiness = createLessonPublishReadiness(lesson, [
     "1 button block has no usable click action.",
