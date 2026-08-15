@@ -134,7 +134,7 @@ export function validateLessonDraft(input: unknown): LessonValidationResult {
           if (block.answer !== null && (typeof block.answer !== "number" || !Number.isFinite(block.answer))) errors.push(`${path}.answer must be null or finite.`);
           if (block.tolerance !== null && (typeof block.tolerance !== "number" || !Number.isFinite(block.tolerance))) errors.push(`${path}.tolerance must be null or finite.`);
           if (block.alternativeAnswers !== undefined && (!Array.isArray(block.alternativeAnswers) || block.alternativeAnswers.some((answer) => typeof answer !== "number" || !Number.isFinite(answer)))) errors.push(`${path}.alternativeAnswers must contain only finite numbers.`);
-          if ("options" in block || "correctOptionId" in block) errors.push(`${path} mixes numeric and choice fields.`);
+          if ("options" in block || "correctOptionId" in block || "correctOptionIds" in block) errors.push(`${path} mixes numeric and choice fields.`);
         } else if (block.questionType === "single-choice") {
           const optionIds = new Set<string>();
           if (!Array.isArray(block.options)) errors.push(`${path}.options must be an array.`);
@@ -149,8 +149,37 @@ export function validateLessonDraft(input: unknown): LessonValidationResult {
           });
           if (block.correctOptionId !== null && typeof block.correctOptionId !== "string") errors.push(`${path}.correctOptionId must be null or a string.`);
           else if (typeof block.correctOptionId === "string" && !optionIds.has(block.correctOptionId)) errors.push(`${path}.correctOptionId must reference an existing option.`);
-          if ("answer" in block || "tolerance" in block || "alternativeAnswers" in block) errors.push(`${path} mixes choice and numeric fields.`);
-        } else errors.push(`${path}.questionType must be numeric or single-choice.`);
+          if ("answer" in block || "tolerance" in block || "alternativeAnswers" in block || "correctOptionIds" in block) errors.push(`${path} mixes fields from incompatible question types.`);
+        } else if (block.questionType === "multiple-select") {
+          const optionIds = new Set<string>();
+          if (!Array.isArray(block.options)) errors.push(`${path}.options must be an array.`);
+          else block.options.forEach((option, optionIndex) => {
+            const optionPath = `${path}.options[${optionIndex}]`;
+            if (!isRecord(option)) { errors.push(`${optionPath} must be an object.`); return; }
+            if (!hasText(option.id)) errors.push(`${optionPath}.id is required.`);
+            else if (optionIds.has(option.id)) errors.push(`${optionPath}.id must be unique within the question.`);
+            else optionIds.add(option.id);
+            if (typeof option.label !== "string") errors.push(`${optionPath}.label must be a string.`);
+            if (option.feedback !== undefined && typeof option.feedback !== "string") errors.push(`${optionPath}.feedback must be a string.`);
+          });
+          if (!Array.isArray(block.correctOptionIds)) {
+            errors.push(`${path}.correctOptionIds must be an array.`);
+          } else {
+            const correctOptionIds = new Set<string>();
+            block.correctOptionIds.forEach((optionId, optionIndex) => {
+              if (typeof optionId !== "string") errors.push(`${path}.correctOptionIds[${optionIndex}] must be a string.`);
+              else if (correctOptionIds.has(optionId)) errors.push(`${path}.correctOptionIds must not contain duplicate option ids.`);
+              else {
+                correctOptionIds.add(optionId);
+                if (optionId && !optionIds.has(optionId)) errors.push(`${path}.correctOptionIds[${optionIndex}] must reference an existing option.`);
+              }
+            });
+          }
+          if ("answer" in block || "tolerance" in block || "alternativeAnswers" in block || "correctOptionId" in block) errors.push(`${path} mixes fields from incompatible question types.`);
+        } else if (block.questionType === "algebraic-expression") {
+          if (block.answer !== null && typeof block.answer !== "string") errors.push(`${path}.answer must be null or a string.`);
+          if ("options" in block || "correctOptionId" in block || "correctOptionIds" in block || "tolerance" in block || "alternativeAnswers" in block) errors.push(`${path} mixes fields from incompatible question types.`);
+        } else errors.push(`${path}.questionType must be numeric, single-choice, multiple-select, or algebraic-expression.`);
       }
 
       if (block.interactions !== undefined) {

@@ -52,7 +52,7 @@ Outcomes and block-authored content share a small, registered pacing contract:
 
 `itemsPerPage` is a whole number from 1 to 12. Build mode keeps every item visible and marks page boundaries so authors can edit the complete section. Preview and standalone HTML show Previous and Next controls for multi-page `chunked` and `single` sections. Pacing changes how content is revealed, not its stored order, accessibility, or meaning. Omitted legacy settings resolve to scrolling; content additionally resolves to the registered `flow` layout.
 
-Lesson schema `1.2` stores these choices on each section's `presentation`. Outcomes store `mode` and `itemsPerPage`; every `content`, `practice`, or `recap` section stores its own `mode`, `itemsPerPage`, and `layout`. Section IDs are stable, and `blockIds` are the sole membership and ordering authority. Schema 1.0 and 1.1 documents migrate deterministically into title, outcomes, and content sections; deprecated top-level presentation fields are read during migration and then removed.
+Lesson schema `1.3` stores these choices on each section's `presentation`. Outcomes store `mode` and `itemsPerPage`; every `content`, `practice`, or `recap` section stores its own `mode`, `itemsPerPage`, and `layout`. Section IDs are stable, and `blockIds` are the sole membership and ordering authority. Schema 1.2 section graphs are preserved during migration; schema 1.0 and 1.1 documents migrate deterministically into title, outcomes, and content sections. Deprecated top-level presentation fields are read during migration and then removed.
 
 The content layouts `flow`, `cards`, and `spotlight` are controlled compositions, not permission for arbitrary styling. They must preserve the same document order, readable width, keyboard order, and responsive collapse.
 
@@ -72,7 +72,7 @@ The cover image is decorative: learner output renders it with empty alternative 
 
 The title section's `presentation` is the canonical title-page contract. It records `variant: "immersive-hero"`, the registered overlay (`off`, `soft`, `balanced`, or `strong`), whether the theme pattern and decorative motif are shown, and the optional cover. Arbitrary CSS, inline styles, and unregistered presentation values remain unsupported.
 
-Legacy `heroCover` and `heroPresentation` values are accepted only by the schema migration boundary. They are copied into the title section, resolved against the established balanced overlay and visible pattern/motif defaults, and omitted from canonical schema 1.2 output. Build, Preview, and standalone export consume only the section value and must apply it identically; exported Content Security Policy allows only the validated cover image origin.
+Legacy `heroCover` and `heroPresentation` values are accepted only by the schema migration boundary. They are copied into the title section, resolved against the established balanced overlay and visible pattern/motif defaults, and omitted from canonical schema 1.3 output. Build, Preview, and standalone export consume only the section value and must apply it identically; exported Content Security Policy allows only the validated cover image origin.
 
 ## Base-block invariants
 
@@ -116,6 +116,14 @@ A Button owns one primary click action:
 
 In lesson JSON, a Button stores `label`, optional `symbol`, `style`, `alignment`, and the shared `interactions` array. A Button intentionally represents only its first action as the styled primary control; additional actions belong on separate Button blocks or on the relevant content block.
 
+## Mathematics question contracts
+
+Question blocks currently support numeric, single-choice, multiple-select, and algebraic-expression responses. Every public question requires a reviewed answer plus non-empty correct and retry feedback. Choice option IDs are stable; multiple-select grading compares the exact set of selected IDs, independent of selection order.
+
+Algebraic-expression grading uses an internal deterministic polynomial engine in both Preview and portable export. It accepts integer and decimal constants, ASCII single-letter variables, parentheses, unary and binary `+`/`-`, explicit or implicit multiplication, division by a nonzero constant, and literal nonnegative whole-number powers. Variables are case-insensitive. Expressions are expanded and compared with reduced rational coefficients, so answers such as `(x + 1)(x - 1)` and `x^2 - 1` are equivalent without executing authored or learner text.
+
+The algebra grammar is deliberately bounded: at most 512 input characters/tokens, 24 levels of nesting, total degree and exponents up to 20, 512 expanded terms, and 256 coefficient digits. Functions, equations, inequalities, radicals, variable denominators, and arbitrary JavaScript are not accepted. Extending those forms requires a new reviewed question contract rather than weakening these limits.
+
 ## Themes
 
 - **Classroom:** calm green, warm paper, editorial headings, generous spacing, soft boundaries, and restrained depth. It should feel thoughtful and approachable rather than nostalgic or ornamental.
@@ -127,7 +135,7 @@ All themes must preserve the same content hierarchy, readable line lengths, targ
 
 ## Controlled variants
 
-A variant is a named, registered layout contract—not free-form styling. The current contracts include `prose`, `key-idea`, `focus-image`, `inline-player`, `responsive`, `display`, `action`, `numeric-check`, and `single-choice`. New variants may be introduced only when they express a recurring learning purpose that cannot be handled by content alone.
+A variant is a named, registered layout contract—not free-form styling. The current contracts include `prose`, `key-idea`, `focus-image`, `inline-player`, `responsive`, `display`, `action`, `numeric-check`, `single-choice`, `multiple-select`, and `algebraic-expression`. New variants may be introduced only when they express a recurring learning purpose that cannot be handled by content alone.
 
 Each new variant must define:
 

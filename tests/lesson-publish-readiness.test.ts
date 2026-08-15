@@ -6,6 +6,7 @@ import {
   createLessonPackageDownloadPlan,
   createLessonPublishReadiness,
 } from "../app/lesson-publish-readiness";
+import { changeQuestionType } from "../app/question-authoring";
 
 const lessonCopy = () => structuredClone(starterLessonDocument);
 
@@ -125,6 +126,29 @@ test("deduplicates export summaries already represented by exact validation work
   assert.equal(readiness.groups.find((group) => group.id === "media")?.issues.length, 1);
   assert.equal(readiness.groups.find((group) => group.id === "questions")?.issues.length, 1);
   assert.equal(readiness.blockingCount, 2);
+});
+
+test("routes incomplete multiple-select and algebraic questions to actionable question work", () => {
+  for (const questionType of ["multiple-select", "algebraic-expression"] as const) {
+    const lesson = lessonCopy();
+    const existing = lesson.blocks.find((block) => block.kind === "question");
+    assert.ok(existing?.kind === "question");
+    const question = changeQuestionType(existing, questionType);
+    question.title = questionType === "multiple-select" ? "Select equivalent forms" : "Write an equivalent form";
+    lesson.blocks = lesson.blocks.map((block) => block.id === question.id ? question : block);
+
+    const readiness = createLessonPublishReadiness(lesson, [
+      "1 question block is not ready for learner checking.",
+    ]);
+    const questionIssues = readiness.groups.find((group) => group.id === "questions")?.issues ?? [];
+
+    assert.equal(readiness.canPublish, false);
+    assert.ok(questionIssues.length > 0);
+    assert.ok(questionIssues.every((issue) => issue.severity === "blocking"));
+    assert.ok(questionIssues.some((issue) => issue.title.includes(question.title)));
+    assert.ok(questionIssues.some((issue) => /question settings/i.test(issue.action)));
+    assert.equal(questionIssues.some((issue) => issue.detail === "1 question block is not ready for learner checking."), false);
+  }
 });
 
 test("keeps an aggregate warning when validation covers only one of several affected blocks", () => {

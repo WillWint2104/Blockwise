@@ -176,7 +176,7 @@ export const BLOCK_REGISTRY = {
     kind: "question",
     label: "Math question",
     glyph: "\u221a",
-    description: "A reviewed numeric or single-choice check with deterministic feedback.",
+    description: "A reviewed numeric, single-choice, multiple-select, or algebraic check with deterministic feedback.",
     category: "questions",
     defaultVariant: "numeric-check",
     previewKind: "question-field",

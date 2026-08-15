@@ -636,6 +636,34 @@
   min-width: 0;
 }
 
+.choice-authoring-order {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.choice-authoring-order button {
+  min-height: 28px;
+  border: 1px solid #d7e3dd;
+  border-radius: 6px;
+  background: #fff;
+  color: #50625a;
+  padding: 4px 8px;
+  font-size: 8px;
+  font-weight: 800;
+}
+
+.choice-authoring-order button:disabled {
+  opacity: .38;
+  cursor: default;
+}
+
+.choice-authoring-order button:focus-visible,
+.choice-authoring-option > button:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--green) 28%, transparent);
+  outline-offset: 2px;
+}
+
 .choice-authoring-option > button {
   width: 24px;
   height: 34px;

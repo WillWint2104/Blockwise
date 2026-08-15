@@ -8,6 +8,7 @@ import {
 import { createDefaultBlock } from "../app/block-registry";
 import { LessonActionModal, LessonCanvas } from "../app/lesson-editor-canvas";
 import { starterLessonDocument, type BlockInteraction } from "../app/lesson-document";
+import { changeQuestionType } from "../app/question-authoring";
 
 const interactions: BlockInteraction[] = [
   { id: "focus-self", trigger: "click", action: "focus", label: "Focus this question" },
@@ -139,6 +140,39 @@ test("modal targets present meaningful read-only question and media content", ()
     onClose={() => undefined}
   />);
   assert.match(imageHtml, /<img src="https:\/\/example\.com\/gradient\.png" alt="A straight line with a positive gradient"/);
+});
+
+test("modal targets summarize multiple-select and algebraic questions without exposing answer keys", () => {
+  const numeric = createDefaultBlock("question");
+  const multiple = changeQuestionType(numeric, "multiple-select");
+  multiple.body = "Which expressions are equivalent?";
+  multiple.options = [
+    { id: "expanded", label: "2(x + 1)" },
+    { id: "simplified", label: "2x + 2" },
+  ];
+  multiple.correctOptionIds = ["expanded", "simplified"];
+  const multipleHtml = renderToStaticMarkup(<LessonActionModal
+    target={multiple}
+    opener={null}
+    onClose={() => undefined}
+  />);
+
+  assert.match(multipleHtml, /Answer options/);
+  assert.match(multipleHtml, /select all that apply/i);
+  assert.match(multipleHtml, /2\(x \+ 1\)/);
+  assert.doesNotMatch(multipleHtml, /type="checkbox"|correctOptionIds|question-response/);
+
+  const algebraic = changeQuestionType(numeric, "algebraic-expression");
+  algebraic.body = "Expand 2(x + 1).";
+  algebraic.answer = "2x + 2";
+  const algebraicHtml = renderToStaticMarkup(<LessonActionModal
+    target={algebraic}
+    opener={null}
+    onClose={() => undefined}
+  />);
+
+  assert.match(algebraicHtml, /Algebraic expression response question/);
+  assert.doesNotMatch(algebraicHtml, /2x \+ 2|question-response/);
 });
 
 test("adds generic controls beside, rather than instead of, a learner question response", () => {

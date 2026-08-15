@@ -3,6 +3,7 @@ import {
   isEmbeddedImageSource,
   isSafeImageSource,
 } from "./image-source";
+import { parseAlgebraicExpression } from "./question-engine";
 import {
   LESSON_SECTION_REGISTRY,
   getAllowedBlockKinds,
@@ -12,8 +13,9 @@ import {
   type LessonSectionType,
 } from "./lesson-section-registry";
 
-export const LESSON_SCHEMA_VERSION = "1.2" as const;
-export const PREVIOUS_LESSON_SCHEMA_VERSION = "1.1" as const;
+export const LESSON_SCHEMA_VERSION = "1.3" as const;
+export const PREVIOUS_LESSON_SCHEMA_VERSION = "1.2" as const;
+export const EARLIER_LESSON_SCHEMA_VERSION = "1.1" as const;
 export const LEGACY_LESSON_SCHEMA_VERSION = "1.0" as const;
 export const BLOCK_SCHEMA_VERSION = 1 as const;
 
@@ -258,11 +260,14 @@ export type ButtonBlock = BaseBlock & {
   alignment: "left" | "center" | "right";
 };
 
-export type QuestionOption = {
+export type ChoiceOption = {
   id: string;
   label: string;
   feedback?: string;
 };
+
+/** @deprecated Use ChoiceOption. Kept as a source-compatible schema 1.2 alias. */
+export type QuestionOption = ChoiceOption;
 
 type QuestionFeedback = {
   kind: "question";
@@ -280,13 +285,26 @@ export type NumericQuestionBlock = BaseBlock & QuestionFeedback & {
 
 export type SingleChoiceQuestionBlock = BaseBlock & QuestionFeedback & {
   questionType: "single-choice";
-  options: QuestionOption[];
+  options: ChoiceOption[];
   correctOptionId: string | null;
+};
+
+export type MultipleSelectQuestionBlock = BaseBlock & QuestionFeedback & {
+  questionType: "multiple-select";
+  options: ChoiceOption[];
+  correctOptionIds: string[];
+};
+
+export type AlgebraicExpressionQuestionBlock = BaseBlock & QuestionFeedback & {
+  questionType: "algebraic-expression";
+  answer: string | null;
 };
 
 export type QuestionBlock =
   | NumericQuestionBlock
-  | SingleChoiceQuestionBlock;
+  | SingleChoiceQuestionBlock
+  | MultipleSelectQuestionBlock
+  | AlgebraicExpressionQuestionBlock;
 
 export type LessonBlock =
   | TextBlock
@@ -343,7 +361,10 @@ export type LessonMigrationResult =
   | {
     ok: true;
     document: Record<string, unknown>;
-    migratedFrom?: typeof LEGACY_LESSON_SCHEMA_VERSION | typeof PREVIOUS_LESSON_SCHEMA_VERSION;
+    migratedFrom?:
+      | typeof LEGACY_LESSON_SCHEMA_VERSION
+      | typeof EARLIER_LESSON_SCHEMA_VERSION
+      | typeof PREVIOUS_LESSON_SCHEMA_VERSION;
   }
   | { ok: false; errors: string[] };
 
@@ -491,15 +512,26 @@ export function migrateLessonDocument(input: unknown): LessonMigrationResult {
   }
   if (
     input.schemaVersion === PREVIOUS_LESSON_SCHEMA_VERSION ||
+    input.schemaVersion === EARLIER_LESSON_SCHEMA_VERSION ||
     input.schemaVersion === LEGACY_LESSON_SCHEMA_VERSION
   ) {
     const legacyBlocks = Array.isArray(input.blocks) ? input.blocks : [];
     const isVersionOne = input.schemaVersion === LEGACY_LESSON_SCHEMA_VERSION;
-    const unsupportedQuestion = isVersionOne
-      ? legacyBlocks.find((block) => isRecord(block) && block.kind === "question" && block.questionType !== "numeric")
-      : undefined;
-    if (isVersionOne && unsupportedQuestion) {
-      return { ok: false, errors: ["Schema 1.0 supports only numeric question blocks."] };
+    const supportedQuestionTypes = isVersionOne
+      ? ["numeric"]
+      : ["numeric", "single-choice"];
+    const unsupportedQuestion = legacyBlocks.find((block) =>
+      isRecord(block)
+      && block.kind === "question"
+      && !supportedQuestionTypes.includes(String(block.questionType)),
+    );
+    if (unsupportedQuestion) {
+      return {
+        ok: false,
+        errors: [
+          `Schema ${String(input.schemaVersion)} supports only ${supportedQuestionTypes.join(" and ")} question blocks.`,
+        ],
+      };
     }
     const blocks = isVersionOne && Array.isArray(input.blocks)
       ? input.blocks.map((block) => isRecord(block) && block.kind === "question"
@@ -507,7 +539,9 @@ export function migrateLessonDocument(input: unknown): LessonMigrationResult {
         : block)
       : input.blocks;
     const migrated = { ...input, schemaVersion: LESSON_SCHEMA_VERSION, blocks };
-    const sections = migrateFixedLessonSections(migrated);
+    const sections = input.schemaVersion === PREVIOUS_LESSON_SCHEMA_VERSION && Array.isArray(input.sections)
+      ? input.sections
+      : migrateFixedLessonSections(migrated);
     return {
       ok: true,
       document: stripLegacySectionFields({
@@ -520,7 +554,7 @@ export function migrateLessonDocument(input: unknown): LessonMigrationResult {
   return {
     ok: false,
     errors: [
-      `schemaVersion must be "${LESSON_SCHEMA_VERSION}" or migratable from "${PREVIOUS_LESSON_SCHEMA_VERSION}" or "${LEGACY_LESSON_SCHEMA_VERSION}".`,
+      `schemaVersion must be "${LESSON_SCHEMA_VERSION}" or migratable from "${PREVIOUS_LESSON_SCHEMA_VERSION}", "${EARLIER_LESSON_SCHEMA_VERSION}", or "${LEGACY_LESSON_SCHEMA_VERSION}".`,
     ],
   };
 }
@@ -834,7 +868,7 @@ export function validateLessonDocument(input: unknown): LessonValidationResult {
           if (typeof block.answer !== "number" || !Number.isFinite(block.answer)) errors.push(`${path}.answer must be a finite number.`);
           if (typeof block.tolerance !== "number" || !Number.isFinite(block.tolerance) || block.tolerance < 0) errors.push(`${path}.tolerance must be a finite number zero or greater.`);
           if (block.alternativeAnswers !== undefined && (!Array.isArray(block.alternativeAnswers) || block.alternativeAnswers.some((answer) => typeof answer !== "number" || !Number.isFinite(answer)))) errors.push(`${path}.alternativeAnswers must contain only finite numbers.`);
-          if ("options" in block || "correctOptionId" in block) errors.push(`${path} contains fields from an incompatible choice question.`);
+          if ("options" in block || "correctOptionId" in block || "correctOptionIds" in block) errors.push(`${path} contains fields from an incompatible choice question.`);
         } else if (block.questionType === "single-choice") {
           const optionIds = new Set<string>();
           if (!Array.isArray(block.options) || block.options.length < 2 || block.options.length > 8) {
@@ -851,9 +885,44 @@ export function validateLessonDocument(input: unknown): LessonValidationResult {
             });
           }
           if (!hasText(block.correctOptionId) || !optionIds.has(block.correctOptionId)) errors.push(`${path}.correctOptionId must reference an existing option.`);
-          if ("answer" in block || "tolerance" in block || "alternativeAnswers" in block) errors.push(`${path} contains fields from an incompatible numeric question.`);
+          if ("answer" in block || "tolerance" in block || "alternativeAnswers" in block || "correctOptionIds" in block) errors.push(`${path} contains fields from an incompatible question type.`);
+        } else if (block.questionType === "multiple-select") {
+          const optionIds = new Set<string>();
+          if (!Array.isArray(block.options) || block.options.length < 2 || block.options.length > 8) {
+            errors.push(`${path}.options must contain from 2 to 8 choices.`);
+          } else {
+            block.options.forEach((option, optionIndex) => {
+              const optionPath = `${path}.options[${optionIndex}]`;
+              if (!isRecord(option)) { errors.push(`${optionPath} must be an object.`); return; }
+              if (!hasText(option.id)) errors.push(`${optionPath}.id is required.`);
+              else if (optionIds.has(option.id)) errors.push(`${optionPath}.id must be unique within the question.`);
+              else optionIds.add(option.id);
+              if (!hasText(option.label)) errors.push(`${optionPath}.label is required.`);
+              if (option.feedback !== undefined && typeof option.feedback !== "string") errors.push(`${optionPath}.feedback must be a string.`);
+            });
+          }
+          const correctOptionIds = Array.isArray(block.correctOptionIds)
+            ? block.correctOptionIds
+            : [];
+          if (!Array.isArray(block.correctOptionIds) || correctOptionIds.length === 0) {
+            errors.push(`${path}.correctOptionIds must contain at least one option id.`);
+          } else {
+            const uniqueCorrectOptionIds = new Set<string>();
+            correctOptionIds.forEach((optionId, optionIndex) => {
+              if (!hasText(optionId)) errors.push(`${path}.correctOptionIds[${optionIndex}] must be a non-empty string.`);
+              else if (uniqueCorrectOptionIds.has(optionId)) errors.push(`${path}.correctOptionIds must not contain duplicate option ids.`);
+              else if (!optionIds.has(optionId)) errors.push(`${path}.correctOptionIds[${optionIndex}] must reference an existing option.`);
+              else uniqueCorrectOptionIds.add(optionId);
+            });
+          }
+          if ("answer" in block || "tolerance" in block || "alternativeAnswers" in block || "correctOptionId" in block) errors.push(`${path} contains fields from an incompatible question type.`);
+        } else if (block.questionType === "algebraic-expression") {
+          if (!hasText(block.answer) || parseAlgebraicExpression(block.answer) === null) {
+            errors.push(`${path}.answer must be a supported algebraic expression.`);
+          }
+          if ("options" in block || "correctOptionId" in block || "correctOptionIds" in block || "tolerance" in block || "alternativeAnswers" in block) errors.push(`${path} contains fields from an incompatible question type.`);
         } else {
-          errors.push(`${path}.questionType must be numeric or single-choice.`);
+          errors.push(`${path}.questionType must be numeric, single-choice, multiple-select, or algebraic-expression.`);
         }
       }
 

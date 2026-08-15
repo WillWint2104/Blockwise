@@ -34,7 +34,10 @@ import {
 } from "./lesson-themes";
 import { normalizeOptionalHttpsUrl } from "./media-authoring";
 import { isEmbeddedImageSource, normalizeOptionalImageSource } from "./image-source";
-import { questionCanBeGraded } from "./question-engine";
+import {
+  parseAlgebraicExpression,
+  questionCanBeGraded,
+} from "./question-engine";
 import {
   getWidgetDefinition,
   type WidgetDefinition,
@@ -328,6 +331,92 @@ const HTML_SCRIPT = String.raw`
     var numerator=Number(fraction[1]);var denominator=Number(fraction[2]);
     return denominator!==0&&Number.isFinite(numerator/denominator)?numerator/denominator:NaN;
   }
+  var algebraLimits={characters:512,tokens:512,depth:24,exponent:20,degree:20,terms:512,digits:256};
+  var algebraZero=BigInt(0);var algebraOne=BigInt(1);
+  function algebraFail(){throw new Error("Unsupported algebraic expression");}
+  function algebraAbs(value){return value<algebraZero?-value:value;}
+  function algebraDigits(value){return algebraAbs(value).toString().length;}
+  function algebraGcd(left,right){var a=algebraAbs(left);var b=algebraAbs(right);while(b!==algebraZero){var remainder=a%b;a=b;b=remainder;}return a;}
+  function algebraRational(numerator,denominator){
+    var divisor=denominator===undefined?algebraOne:denominator;
+    if(divisor===algebraZero){return algebraFail();}
+    if(numerator===algebraZero){return {numerator:algebraZero,denominator:algebraOne};}
+    var sign=divisor<algebraZero?-algebraOne:algebraOne;var common=algebraGcd(numerator,divisor);
+    var result={numerator:numerator/common*sign,denominator:divisor/common*sign};
+    if(algebraDigits(result.numerator)>algebraLimits.digits||algebraDigits(result.denominator)>algebraLimits.digits){return algebraFail();}
+    return result;
+  }
+  function algebraAddRational(left,right){return algebraRational(left.numerator*right.denominator+right.numerator*left.denominator,left.denominator*right.denominator);}
+  function algebraMultiplyRational(left,right){return algebraRational(left.numerator*right.numerator,left.denominator*right.denominator);}
+  function algebraDivideRational(left,right){return algebraRational(left.numerator*right.denominator,left.denominator*right.numerator);}
+  function algebraNegateRational(value){return {numerator:-value.numerator,denominator:value.denominator};}
+  function algebraMonomialPowers(key){var powers=new Map();if(!key){return powers;}key.split(";").forEach(function(part){var pieces=part.split(":");powers.set(pieces[0],Number(pieces[1]));});return powers;}
+  function algebraMonomialKey(powers){return Array.from(powers).filter(function(entry){return entry[1]>0;}).sort(function(left,right){return left[0].localeCompare(right[0]);}).map(function(entry){return entry[0]+":"+entry[1];}).join(";");}
+  function algebraMonomialDegree(key){var total=0;algebraMonomialPowers(key).forEach(function(exponent){total+=exponent;});return total;}
+  function algebraMultiplyMonomials(left,right){
+    var powers=algebraMonomialPowers(left);algebraMonomialPowers(right).forEach(function(exponent,variable){powers.set(variable,(powers.get(variable)||0)+exponent);});
+    var degree=0;powers.forEach(function(exponent){degree+=exponent;});if(degree>algebraLimits.degree){return algebraFail();}return algebraMonomialKey(powers);
+  }
+  function algebraSetTerm(polynomial,monomial,coefficient){if(coefficient.numerator===algebraZero){polynomial.delete(monomial);}else{polynomial.set(monomial,coefficient);}if(polynomial.size>algebraLimits.terms){return algebraFail();}}
+  function algebraConstant(value){var polynomial=new Map();algebraSetTerm(polynomial,"",value);return polynomial;}
+  function algebraVariable(variable){return new Map([[variable+":1",algebraRational(algebraOne)]]);}
+  function algebraAdd(left,right){var result=new Map(left);right.forEach(function(coefficient,monomial){algebraSetTerm(result,monomial,algebraAddRational(result.get(monomial)||algebraRational(algebraZero),coefficient));});return result;}
+  function algebraNegate(polynomial){return new Map(Array.from(polynomial).map(function(entry){return [entry[0],algebraNegateRational(entry[1])];}));}
+  function algebraMultiply(left,right){
+    var result=new Map();left.forEach(function(leftCoefficient,leftMonomial){right.forEach(function(rightCoefficient,rightMonomial){
+      var monomial=algebraMultiplyMonomials(leftMonomial,rightMonomial);var coefficient=algebraMultiplyRational(leftCoefficient,rightCoefficient);
+      algebraSetTerm(result,monomial,algebraAddRational(result.get(monomial)||algebraRational(algebraZero),coefficient));
+    });});return result;
+  }
+  function algebraConstantValue(polynomial){if(polynomial.size===0){return algebraRational(algebraZero);}if(polynomial.size!==1){return null;}return polynomial.get("")||null;}
+  function algebraDivide(polynomial,divisor){if(divisor.numerator===algebraZero){return algebraFail();}return new Map(Array.from(polynomial).map(function(entry){return [entry[0],algebraDivideRational(entry[1],divisor)];}));}
+  function algebraPower(polynomial,exponent){var result=algebraConstant(algebraRational(algebraOne));var factor=polynomial;var remaining=exponent;while(remaining>0){if(remaining%2===1){result=algebraMultiply(result,factor);}remaining=Math.floor(remaining/2);if(remaining>0){factor=algebraMultiply(factor,factor);}}return result;}
+  function algebraDecimal(raw){var pieces=raw.split(".");var whole=pieces[0]||"";var fraction=pieces[1]||"";var digits=(whole||"0")+fraction;var denominator=fraction.length===0?algebraOne:BigInt("1"+"0".repeat(fraction.length));return algebraRational(BigInt(digits),denominator);}
+  function algebraTokens(raw){
+    var normalized=raw.replace(/[\u2212\u2013\u2014]/g,"-").replace(/[\u00d7\u00b7\u2219]/g,"*").replace(/\u00f7/g,"/").toLowerCase();
+    if(!normalized.trim()||normalized.length>algebraLimits.characters){return algebraFail();}
+    var tokens=[];var index=0;function push(token){tokens.push(token);if(tokens.length>algebraLimits.tokens){return algebraFail();}}
+    while(index<normalized.length){
+      var character=normalized[index];if(/\s/.test(character)){index+=1;continue;}
+      if(/[\d.]/.test(character)){
+        var start=index;var points=0;var digits=0;while(index<normalized.length&&/[\d.]/.test(normalized[index])){if(normalized[index]==="."){points+=1;}else{digits+=1;}index+=1;}
+        if(points>1||digits===0){return algebraFail();}push({kind:"number",value:normalized.slice(start,index)});continue;
+      }
+      if(/[a-z]/.test(character)){push({kind:"variable",value:character});index+=1;continue;}
+      if(["+","-","*","/","^","(",")"].indexOf(character)!==-1){push({kind:character});index+=1;continue;}
+      return algebraFail();
+    }
+    tokens.push({kind:"end"});return tokens;
+  }
+  function AlgebraParser(tokens){this.tokens=tokens;this.position=0;this.nesting=0;}
+  AlgebraParser.prototype.peek=function(){return this.tokens[this.position]||{kind:"end"};};
+  AlgebraParser.prototype.take=function(kind){if(this.peek().kind!==kind){return algebraFail();}var token=this.peek();this.position+=1;return token;};
+  AlgebraParser.prototype.parse=function(){var polynomial=this.sum();if(this.peek().kind!=="end"){return algebraFail();}return polynomial;};
+  AlgebraParser.prototype.sum=function(){var result=this.product();while(this.peek().kind==="+"||this.peek().kind==="-"){var operation=this.peek().kind;this.position+=1;var right=this.product();result=algebraAdd(result,operation==="+"?right:algebraNegate(right));}return result;};
+  AlgebraParser.prototype.product=function(){
+    var result=this.unary();while(true){
+      if(this.peek().kind==="*"){this.position+=1;result=algebraMultiply(result,this.unary());continue;}
+      if(this.peek().kind==="/"){this.position+=1;var divisor=algebraConstantValue(this.unary());if(divisor===null){return algebraFail();}result=algebraDivide(result,divisor);continue;}
+      if(this.peek().kind==="variable"||this.peek().kind==="("){result=algebraMultiply(result,this.unary());continue;}break;
+    }return result;
+  };
+  AlgebraParser.prototype.unary=function(){if(this.peek().kind==="+"){this.position+=1;return this.unary();}if(this.peek().kind==="-"){this.position+=1;return algebraNegate(this.unary());}return this.power();};
+  AlgebraParser.prototype.power=function(){var base=this.primary();if(this.peek().kind!=="^"){return base;}this.position+=1;var exponent=this.take("number").value||"";if(!/^\d+$/.test(exponent)){return algebraFail();}var value=Number(exponent);if(!Number.isSafeInteger(value)||value>algebraLimits.exponent){return algebraFail();}return algebraPower(base,value);};
+  AlgebraParser.prototype.primary=function(){
+    var token=this.peek();if(token.kind==="number"){this.position+=1;return algebraConstant(algebraDecimal(token.value||""));}if(token.kind==="variable"){this.position+=1;return algebraVariable(token.value||"");}
+    if(token.kind==="("){this.position+=1;this.nesting+=1;if(this.nesting>algebraLimits.depth){return algebraFail();}var result=this.sum();this.take(")");this.nesting-=1;return result;}return algebraFail();
+  };
+  function algebraCompareMonomials(left,right){var difference=algebraMonomialDegree(right)-algebraMonomialDegree(left);if(difference!==0){return difference;}var leftPowers=algebraMonomialPowers(left);var rightPowers=algebraMonomialPowers(right);for(var code=97;code<=122;code+=1){var variable=String.fromCharCode(code);var exponentDifference=(rightPowers.get(variable)||0)-(leftPowers.get(variable)||0);if(exponentDifference!==0){return exponentDifference;}}return 0;}
+  function algebraFormatMonomial(key){return Array.from(algebraMonomialPowers(key)).map(function(entry){return entry[1]===1?entry[0]:entry[0]+"^"+entry[1];}).join("*");}
+  function algebraFormatRational(value){var numerator=algebraAbs(value.numerator).toString();return value.denominator===algebraOne?numerator:numerator+"/"+value.denominator.toString();}
+  function algebraCanonical(polynomial){
+    if(polynomial.size===0){return "0";}return Array.from(polynomial).sort(function(left,right){return algebraCompareMonomials(left[0],right[0]);}).map(function(entry,index){
+      var monomial=entry[0];var coefficient=entry[1];var negative=coefficient.numerator<algebraZero;var rational=algebraFormatRational(coefficient);var variables=algebraFormatMonomial(monomial);
+      var magnitude=variables?(algebraAbs(coefficient.numerator)===coefficient.denominator?variables:rational+"*"+variables):rational;
+      if(index===0){return negative?"-"+magnitude:magnitude;}return (negative?"-":"+")+magnitude;
+    }).join("");
+  }
+  function parseAlgebraicExpression(raw){if(typeof raw!=="string"){return null;}try{return algebraCanonical(new AlgebraParser(algebraTokens(raw)).parse());}catch(error){return null;}}
   function feedback(form,selector){var node=form.querySelector(selector);return node?node.textContent.trim():"";}
   function clearResult(form){
     form.classList.remove("is-correct","is-incorrect");
@@ -355,6 +444,35 @@ const HTML_SCRIPT = String.raw`
         var alternatives=[];try{alternatives=JSON.parse(form.getAttribute("data-alternatives")||"[]");}catch(error){alternatives=[];}
         var accepted=[answer].concat(alternatives).some(function(candidate){var guard=Number.EPSILON*Math.max(1,Math.abs(parsed),Math.abs(candidate))*4;return Math.abs(parsed-candidate)<=tolerance+guard;});
         showResult(form,accepted,feedback(form,accepted?"[data-feedback-correct]":"[data-feedback-incorrect]"));
+        return;
+      }
+      if(type==="algebraic-expression"){
+        var expressionInput=form.querySelector("input[name=response]");
+        var rawExpression=expressionInput?expressionInput.value:"";
+        if(!rawExpression.trim()){showResult(form,false,"Enter an expression before checking.");return;}
+        var parsedExpression=parseAlgebraicExpression(rawExpression);
+        if(parsedExpression===null){showResult(form,false,"Use numbers, single-letter variables, parentheses, +, -, multiplication, division by constants, and whole-number powers.");return;}
+        var equivalent=parsedExpression===form.getAttribute("data-answer-canonical");
+        showResult(form,equivalent,feedback(form,equivalent?"[data-feedback-correct]":"[data-feedback-incorrect]"));
+        return;
+      }
+      if(type==="multiple-select"){
+        var checked=Array.from(form.querySelectorAll("input[name=response]:checked"));
+        if(checked.length===0){showResult(form,false,"Choose at least one answer before checking.");return;}
+        var correctOptions=[];try{correctOptions=JSON.parse(form.getAttribute("data-correct-options")||"[]");}catch(error){correctOptions=[];}
+        var selectedValues=checked.map(function(input){return input.value;});
+        var accepted=selectedValues.length===correctOptions.length&&selectedValues.every(function(value){return correctOptions.indexOf(value)!==-1;});
+        var message="";
+        if(!accepted){
+          var distractor=selectedValues.find(function(value){return correctOptions.indexOf(value)===-1;});
+          if(distractor){
+            Array.from(form.querySelectorAll("[data-option-feedback]")).some(function(node){
+              if(node.getAttribute("data-option-feedback")===distractor){message=node.textContent.trim();return true;}
+              return false;
+            });
+          }
+        }
+        showResult(form,accepted,message||feedback(form,accepted?"[data-feedback-correct]":"[data-feedback-incorrect]"));
         return;
       }
       var selected=form.querySelector("input[name=response]:checked");
@@ -748,8 +866,20 @@ function renderQuestion(block: QuestionBlock, exportId: string): string {
     if (block.answer === null || block.tolerance === null) return `<div class="question-unavailable" role="note">This question does not yet have a reviewed answer.</div>`;
     return `<form class="question-form" data-question-type="numeric" data-answer="${escapeHtml(block.answer)}" data-tolerance="${escapeHtml(block.tolerance)}" data-alternatives="${escapeHtml(JSON.stringify(block.alternativeAnswers ?? []))}" novalidate><label class="question-field"><span>Your answer</span><span class="question-input-row"><input name="response" inputmode="decimal" autocomplete="off" aria-describedby="${exportId}-format"><button type="submit">Check answer</button></span></label><small id="${exportId}-format">You can use a whole number, decimal, fraction, or scientific notation.</small>${renderFeedback(block)}<p class="question-result" data-question-result role="status" aria-live="polite" aria-atomic="true"></p></form>`;
   }
-  const options = block.options.map((option) => `<label class="choice-option"><input type="radio" name="response" value="${escapeHtml(option.id)}"><span>${escapeHtml(option.label)}</span></label>${option.feedback ? `<span hidden data-option-feedback="${escapeHtml(option.id)}">${escapeHtml(option.feedback)}</span>` : ""}`).join("");
-  return `<form class="question-form" data-question-type="single-choice" data-correct-option="${escapeHtml(block.correctOptionId)}"><fieldset class="choice-fieldset"><legend>Choose one answer</legend>${options}<button type="submit">Check answer</button></fieldset>${renderFeedback(block)}<p class="question-result" data-question-result role="status" aria-live="polite" aria-atomic="true"></p></form>`;
+  if (block.questionType === "algebraic-expression") {
+    if (block.answer === null) return `<div class="question-unavailable" role="note">This question does not yet have a reviewed answer.</div>`;
+    const parsedAnswer = parseAlgebraicExpression(block.answer);
+    if (!parsedAnswer) return `<div class="question-unavailable" role="note">This question does not yet have a reviewed answer.</div>`;
+    return `<form class="question-form" data-question-type="algebraic-expression" data-answer-expression="${escapeHtml(block.answer)}" data-answer-canonical="${escapeHtml(parsedAnswer.canonical)}" novalidate><label class="question-field"><span>Your expression</span><small id="${exportId}-format">Equivalent expressions are accepted. Use single-letter variables, implicit multiplication such as 2x, +, -, *, division by constants, and whole-number powers such as x^2.</small><span class="question-input-row"><input name="response" type="text" inputmode="text" autocomplete="off" autocapitalize="none" spellcheck="false" aria-describedby="${exportId}-format" placeholder="Enter an expression, such as 2x + 3"><button type="submit">Check answer</button></span></label>${renderFeedback(block)}<p class="question-result" data-question-result role="status" aria-live="polite" aria-atomic="true"></p></form>`;
+  }
+  const multiple = block.questionType === "multiple-select";
+  const options = block.options.map((option) => `<label class="choice-option"><input type="${multiple ? "checkbox" : "radio"}" name="response" value="${escapeHtml(option.id)}"><span>${escapeHtml(option.label)}</span></label>${option.feedback ? `<span hidden data-option-feedback="${escapeHtml(option.id)}">${escapeHtml(option.feedback)}</span>` : ""}`).join("");
+  const gradingData = multiple
+    ? `data-correct-options="${escapeHtml(JSON.stringify(block.correctOptionIds))}"`
+    : `data-correct-option="${escapeHtml(block.correctOptionId)}"`;
+  const legend = multiple ? "Select all answers that apply" : "Choose one answer";
+  const submitLabel = multiple ? "Check answers" : "Check answer";
+  return `<form class="question-form" data-question-type="${multiple ? "multiple-select" : "single-choice"}" ${gradingData}><fieldset class="choice-fieldset"><legend>${legend}</legend>${options}<button type="submit">${submitLabel}</button></fieldset>${renderFeedback(block)}<p class="question-result" data-question-result role="status" aria-live="polite" aria-atomic="true"></p></form>`;
 }
 
 function renderDeckPager(label: string, pageCount: number): string {
@@ -1149,8 +1279,8 @@ export function createLessonHtmlExport(
     ? "Gbv1xe0mvScGdpDkqtqyVYr+6+a2Ii325PJEOBhF0lc="
     : "i1sLRdddzCazFZjNWmsAVHJCbxQSXXIXl+yy8Qn/Fbo=";
   const scriptHash = exportableWidgets.length
-    ? "/LoqzY3Jfy2vQVeq+6ZGHBRdNTH52/4zITdFzwucLkg="
-    : "e0yhroMhau6rtU+nTjmJh+WYbSSG59tUs0z+lw23GYI=";
+    ? "XFZmRMASodPhbiAvEC3S4QorcC2BcW9UCczJfjnzDfg="
+    : "cOFtM96QcBhgY4IMGJjI/luGIe+dXbN2IwN+05Vto0o=";
   const csp = `default-src 'none'; base-uri 'none'; object-src 'none'; script-src 'sha256-${scriptHash}'; script-src-attr 'none'; style-src 'sha256-${styleHash}'; style-src-attr 'none'; img-src ${sources(imageOrigins)}; media-src ${sources(mediaOrigins)}; frame-src ${sources(frameOrigins)}; connect-src 'none'; font-src 'none'; form-action 'none'`;
   const firstSectionId = graph.sections[0]?.domId ?? "lesson-content";
   const progressMax = Math.max(1, graph.sections.length);

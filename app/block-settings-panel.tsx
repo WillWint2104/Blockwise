@@ -13,14 +13,17 @@ import { BlockInteractionEditor } from "./block-interaction-editor";
 import { ImageAttachmentControl } from "./image-attachment-control";
 import { isEmbeddedImageSource } from "./image-source";
 import { applyAssetSource, normalizeOptionalHttpsUrl, type PreparedImageUpload } from "./media-authoring";
-import { parseNumericResponse } from "./question-engine";
+import { parseAlgebraicExpression, parseNumericResponse } from "./question-engine";
 import {
   QUESTION_TYPE_OPTIONS,
   addQuestionOption,
   changeQuestionType,
   questionIsReviewable,
   removeQuestionOption,
+  reorderQuestionOption,
+  setQuestionOptionCorrect,
   updateQuestionOption,
+  type ChoiceQuestionBlock,
 } from "./question-authoring";
 
 function countWords(value: string): number {
@@ -85,6 +88,112 @@ function DraftNumberListField({ values, onCommit }: { values: number[]; onCommit
     <small>Alternative equivalent values, separated by commas.</small>
     {invalid && <small className="field-error">Every entry must be a number or simple fraction.</small>}
   </label>;
+}
+
+function AlgebraicAnswerField({
+  block,
+  onUpdate,
+}: {
+  block: Extract<QuestionBlock, { questionType: "algebraic-expression" }>;
+  onUpdate: (block: QuestionBlock, historyGroup?: string) => void;
+}) {
+  const raw = block.answer ?? "";
+  const parsed = raw.trim() ? parseAlgebraicExpression(raw) : null;
+  const invalid = raw.trim().length > 0 && parsed === null;
+  const helpId = `${block.id}-algebraic-help`;
+  const validationId = `${block.id}-algebraic-validation`;
+
+  return <label className="question-field">
+    <span>Correct expression</span>
+    <input
+      value={raw}
+      autoComplete="off"
+      autoCapitalize="none"
+      spellCheck={false}
+      aria-describedby={`${helpId} ${validationId}`}
+      aria-invalid={invalid || undefined}
+      placeholder="For example: 2x + 3"
+      onChange={(event) => onUpdate({
+        ...block,
+        answer: event.target.value || null,
+        reviewStatus: "draft",
+      }, "answer")}
+    />
+    <small id={helpId}>Use +, -, *, /, ^, parentheses, and single-letter variables. Write multiplication as 2x or 2*x; divide only by a non-zero constant; powers use non-negative whole numbers.</small>
+    <small id={validationId} className={invalid ? "field-error" : undefined} role={invalid ? "alert" : undefined}>
+      {invalid
+        ? "This expression uses unsupported or incomplete syntax."
+        : parsed
+          ? `Valid expression${parsed.variables.length ? ` with ${parsed.variables.join(", ")}` : " with no variables"}.`
+          : "Enter the answer learners' expressions will be compared with."}
+    </small>
+  </label>;
+}
+
+function ChoiceAnswerSettings({
+  block,
+  onUpdate,
+}: {
+  block: ChoiceQuestionBlock;
+  onUpdate: (block: QuestionBlock, historyGroup?: string) => void;
+}) {
+  const isMultiple = block.questionType === "multiple-select";
+  return <div className="choice-authoring">
+    <div className="choice-authoring-label">
+      <span>Answer options</span>
+      <small>{isMultiple ? "Select every correct checkbox, then review." : "Choose the correct radio, then review."}</small>
+    </div>
+    {block.options.map((option, index) => {
+      const isCorrect = isMultiple
+        ? block.correctOptionIds.includes(option.id)
+        : block.correctOptionId === option.id;
+      return <div className="choice-authoring-option" key={option.id}>
+        <input
+          type={isMultiple ? "checkbox" : "radio"}
+          name={isMultiple ? undefined : `${block.id}-correct-option`}
+          checked={isCorrect}
+          onChange={(event) => onUpdate(setQuestionOptionCorrect(block, option.id, event.target.checked))}
+          aria-label={isMultiple
+            ? `${isCorrect ? "Unmark" : "Mark"} option ${index + 1} as correct`
+            : `Mark option ${index + 1} as correct`}
+        />
+        <div>
+          <input
+            value={option.label}
+            onChange={(event) => onUpdate(updateQuestionOption(block, option.id, { label: event.target.value }), `option:${option.id}:label`)}
+            aria-label={`Option ${index + 1} text`}
+          />
+          <input
+            value={option.feedback ?? ""}
+            onChange={(event) => onUpdate(updateQuestionOption(block, option.id, { feedback: event.target.value }), `option:${option.id}:feedback`)}
+            placeholder="Targeted feedback (optional)"
+            aria-label={`Option ${index + 1} targeted feedback`}
+          />
+          <span className="choice-authoring-order" role="group" aria-label={`Reorder option ${index + 1}`}>
+            <button
+              type="button"
+              onClick={() => onUpdate(reorderQuestionOption(block, option.id, index - 1), "option-order")}
+              disabled={index === 0}
+              aria-label={`Move option ${index + 1} up`}
+            >Up</button>
+            <button
+              type="button"
+              onClick={() => onUpdate(reorderQuestionOption(block, option.id, index + 1), "option-order")}
+              disabled={index === block.options.length - 1}
+              aria-label={`Move option ${index + 1} down`}
+            >Down</button>
+          </span>
+        </div>
+        <button
+          type="button"
+          onClick={() => onUpdate(removeQuestionOption(block, option.id))}
+          disabled={block.options.length <= 2}
+          aria-label={`Remove option ${index + 1}`}
+        >x</button>
+      </div>;
+    })}
+    <button type="button" className="secondary-button" onClick={() => onUpdate(addQuestionOption(block))} disabled={block.options.length >= 8}>+ Add option</button>
+  </div>;
 }
 
 function DraftHttpsField({
@@ -291,38 +400,9 @@ function QuestionSettings({
         values={block.alternativeAnswers ?? []}
         onCommit={(alternativeAnswers) => onUpdate({ ...block, alternativeAnswers, reviewStatus: "draft" }, "alternativeAnswers")}
       />
-    </> : <div className="choice-authoring">
-      <div className="choice-authoring-label"><span>Answer options</span><small>Choose the correct radio, then review.</small></div>
-      {block.options.map((option, index) => <div className="choice-authoring-option" key={option.id}>
-        <input
-          type="radio"
-          name={`${block.id}-correct-option`}
-          checked={block.correctOptionId === option.id}
-          onChange={() => onUpdate({ ...block, correctOptionId: option.id, reviewStatus: "draft" })}
-          aria-label={`Mark option ${index + 1} correct`}
-        />
-        <div>
-          <input
-            value={option.label}
-            onChange={(event) => onUpdate(updateQuestionOption(block, option.id, { label: event.target.value }), `option:${option.id}:label`)}
-            aria-label={`Option ${index + 1} text`}
-          />
-          <input
-            value={option.feedback ?? ""}
-            onChange={(event) => onUpdate(updateQuestionOption(block, option.id, { feedback: event.target.value }), `option:${option.id}:feedback`)}
-            placeholder="Targeted feedback (optional)"
-            aria-label={`Option ${index + 1} targeted feedback`}
-          />
-        </div>
-        <button
-          type="button"
-          onClick={() => onUpdate(removeQuestionOption(block, option.id))}
-          disabled={block.options.length <= 2}
-          aria-label={`Remove option ${index + 1}`}
-        >x</button>
-      </div>)}
-      <button type="button" className="secondary-button" onClick={() => onUpdate(addQuestionOption(block))} disabled={block.options.length >= 8}>+ Add option</button>
-    </div>}
+    </> : block.questionType === "algebraic-expression"
+      ? <AlgebraicAnswerField block={block} onUpdate={onUpdate} />
+      : <ChoiceAnswerSettings block={block} onUpdate={onUpdate} />}
 
     <label className="question-field"><span>Correct feedback</span><textarea rows={3} value={block.correctFeedback} onChange={(event) => updateFeedback("correctFeedback", event.target.value)} /></label>
     <label className="question-field"><span>Retry feedback</span><textarea rows={3} value={block.incorrectFeedback} onChange={(event) => updateFeedback("incorrectFeedback", event.target.value)} /></label>
@@ -335,7 +415,15 @@ function QuestionSettings({
     >
       {block.reviewStatus === "reviewed" ? "Reviewed - reopen answer settings" : "Mark answer and feedback reviewed"}
     </button>
-    {!reviewable && <p className="question-review-help">Complete the answer, tolerance or choices, and both feedback fields before review.</p>}
+    {!reviewable && <p className="question-review-help">
+      {block.questionType === "numeric"
+        ? "Complete the answer, tolerance, and both feedback fields before review."
+        : block.questionType === "algebraic-expression"
+          ? "Enter a supported correct expression and complete both feedback fields before review."
+          : block.questionType === "multiple-select"
+            ? "Write at least two options, select one or more correct answers, and complete both feedback fields before review."
+            : "Write at least two options, choose the correct answer, and complete both feedback fields before review."}
+    </p>}
   </section>;
 }
 

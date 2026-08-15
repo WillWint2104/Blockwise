@@ -166,11 +166,12 @@ function LessonModalTargetContent({
       mode="preview"
     />}
     <p id={descriptionId}>{target.body}</p>
-    {target.kind === "question" && target.questionType === "single-choice" && <div className="lesson-action-modal-question" role="group" aria-label="Answer options">
-      <span>Answer options</span>
+    {target.kind === "question" && (target.questionType === "single-choice" || target.questionType === "multiple-select") && <div className="lesson-action-modal-question" role="group" aria-label="Answer options">
+      <span>{target.questionType === "multiple-select" ? "Answer options — select all that apply" : "Answer options"}</span>
       <ul>{target.options.map((option) => <li key={option.id}>{option.label}</li>)}</ul>
     </div>}
     {target.kind === "question" && target.questionType === "numeric" && <p className="lesson-action-modal-question-note">Numeric response question</p>}
+    {target.kind === "question" && target.questionType === "algebraic-expression" && <p className="lesson-action-modal-question-note">Algebraic expression response question</p>}
     {target.kind === "code" && <pre><code>{target.source}</code></pre>}
   </>;
 }

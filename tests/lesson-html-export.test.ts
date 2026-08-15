@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import test from "node:test";
+import { runInNewContext } from "node:vm";
 import {
   createLessonHtmlExport,
   lessonHtmlDownloadName,
@@ -9,9 +10,11 @@ import {
   BLOCK_SCHEMA_VERSION,
   createDefaultLessonSection,
   starterLessonDocument,
+  type AlgebraicExpressionQuestionBlock,
   type ButtonBlock,
   type IframeBlock,
   type LessonDocument,
+  type MultipleSelectQuestionBlock,
   type SingleChoiceQuestionBlock,
 } from "../app/lesson-document";
 import {
@@ -494,6 +497,74 @@ test("serializes reviewed single-choice grading and targeted feedback", () => {
   assert.match(html, /data-option-feedback="negative"/);
   assert.match(html, /A negative gradient falls from left to right\./);
   assert.match(html, /Choose one answer before checking\./);
+});
+
+test("serializes reviewed multiple-select and exact algebraic grading without eval", () => {
+  const document = completeLesson();
+  const multiple: MultipleSelectQuestionBlock = {
+    id: "block-multiple-select-test",
+    kind: "question",
+    version: BLOCK_SCHEMA_VERSION,
+    variant: "multiple-select",
+    title: "Select equivalent gradients",
+    body: "Which expressions have the same value as six divided by three?",
+    questionType: "multiple-select",
+    options: [
+      { id: "two", label: "2" },
+      { id: "four-halves", label: "4/2" },
+      { id: "negative-two", label: "-2", feedback: "Check the sign of the quotient." },
+    ],
+    correctOptionIds: ["two", "four-halves"],
+    reviewStatus: "reviewed",
+    correctFeedback: "Correct — both expressions equal 2.",
+    incorrectFeedback: "Select every expression equal to 2.",
+  };
+  const algebraic: AlgebraicExpressionQuestionBlock = {
+    id: "block-algebraic-test",
+    kind: "question",
+    version: BLOCK_SCHEMA_VERSION,
+    variant: "algebraic-expression",
+    title: "Write an equivalent expression",
+    body: "Expand 2(x + 3).",
+    questionType: "algebraic-expression",
+    answer: "2x + 6",
+    reviewStatus: "reviewed",
+    correctFeedback: "Correct — the factor multiplies both terms.",
+    incorrectFeedback: "Distribute 2 across both terms.",
+  };
+  document.blocks.push(multiple, algebraic);
+  contentSection(document).blockIds.push(multiple.id, algebraic.id);
+
+  const html = createLessonHtmlExport(document).html;
+  assert.match(html, /data-question-type="multiple-select"/);
+  assert.match(html, /type="checkbox" name="response"/);
+  assert.match(html, /data-correct-options="\[&quot;two&quot;,&quot;four-halves&quot;\]"/);
+  assert.match(html, /Choose at least one answer before checking\./);
+  assert.match(html, /data-option-feedback="negative-two"/);
+  assert.match(html, /data-question-type="algebraic-expression"/);
+  assert.match(html, /data-answer-expression="2x \+ 6"/);
+  assert.match(html, /data-answer-canonical="2\*x\+6"/);
+  assert.match(html, /Equivalent expressions are accepted/);
+  assert.match(html, /parseAlgebraicExpression/);
+  assert.doesNotMatch(html, /\beval\s*\(|new Function\s*\(/);
+});
+
+test("the embedded algebra parser matches Preview canonicalization and rejects code", () => {
+  const html = createLessonHtmlExport(completeLesson()).html;
+  const script = html.match(/<script>([\s\S]*?)<\/script>/)?.[1] ?? "";
+  const start = script.indexOf("var algebraLimits=");
+  const end = script.indexOf("function feedback", start);
+  assert.ok(start >= 0 && end > start);
+  const sandbox: Record<string, unknown> = {};
+  runInNewContext(`${script.slice(start, end)}
+    result = [
+      parseAlgebraicExpression("(x + 1)(x - 1)"),
+      parseAlgebraicExpression("x^2 - 1"),
+      parseAlgebraicExpression("x;globalThis.compromised=true")
+    ];`, sandbox, { timeout: 1_000 });
+
+  assert.equal(JSON.stringify(sandbox.result), JSON.stringify(["x^2-1", "x^2-1", null]));
+  assert.equal(sandbox.compromised, undefined);
 });
 
 test("reports unfinished content and widget companion requirements before publishing", () => {

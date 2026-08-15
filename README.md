@@ -19,6 +19,8 @@ The first vertical slice includes:
 - learner position progress across the current lesson
 - numeric questions with decimals, exponents, simple fractions, tolerance, and alternative accepted values
 - single-choice questions with stable options and targeted distractor feedback
+- multiple-select questions with an exact answer set and targeted distractor feedback
+- algebraic-expression questions with bounded, exact polynomial equivalence (no `eval` or external maths service)
 - native, accessible learner controls with persistent announced feedback
 - bounded undo and redo, including keyboard shortcuts
 - automatic device-local draft recovery
@@ -48,4 +50,4 @@ The current product is a device-local authoring tool for individual lessons. Aut
 
 [Design system and lesson composition](docs/design-system.md) defines section pacing, outcomes presentation, shared block interactions, export parity, theme boundaries, and the visual review gate.
 
-Next milestones include deeper mathematics equivalence and question types, richer constrained text authoring, more interaction triggers, additional probability and graphing widgets, persistent multi-lesson courses, and shared assets. Lesson schema `1.2` automatically migrates schema 1.0 and 1.1 lessons into the persisted section graph, while device-local recovery remains a draft safety net rather than account-backed storage.
+Next milestones include more mathematics question types and notation, richer constrained text authoring, more interaction triggers, additional probability and graphing widgets, persistent multi-lesson courses, and shared assets. Lesson schema `1.3` automatically migrates schema 1.0, 1.1, and 1.2 lessons; the 1.2 section graph is preserved, while device-local recovery remains a draft safety net rather than account-backed storage.
