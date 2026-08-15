@@ -155,10 +155,15 @@ export function validateLessonDraft(input: unknown): LessonValidationResult {
 
       if (block.interactions !== undefined) {
         if (!Array.isArray(block.interactions)) errors.push(`${path}.interactions must be an array.`);
-        else block.interactions.forEach((interaction, interactionIndex) => {
+        else {
+          const interactionIds = new Set<string>();
+          block.interactions.forEach((interaction, interactionIndex) => {
           const interactionPath = `${path}.interactions[${interactionIndex}]`;
           if (!isRecord(interaction)) { errors.push(`${interactionPath} must be an object.`); return; }
-          if (!hasText(interaction.id) || typeof interaction.label !== "string") errors.push(`${interactionPath} requires an id and string label.`);
+          if (!hasText(interaction.id)) errors.push(`${interactionPath}.id is required.`);
+          else if (interactionIds.has(interaction.id)) errors.push(`${interactionPath}.id must be unique within the block.`);
+          else interactionIds.add(interaction.id);
+          if (typeof interaction.label !== "string") errors.push(`${interactionPath}.label must be a string.`);
           if (interaction.trigger !== "click") errors.push(`${interactionPath}.trigger must be click.`);
           if (!["focus", "toggle-note", "open-link", "open-modal"].includes(String(interaction.action))) errors.push(`${interactionPath}.action is not supported.`);
           if (interaction.action === "open-link" && interaction.url !== undefined && !isSecureUrl(interaction.url)) errors.push(`${interactionPath}.url must be a secure URL when provided.`);
@@ -168,7 +173,8 @@ export function validateLessonDraft(input: unknown): LessonValidationResult {
           } else if (actionUsesTarget && interaction.targetId !== undefined && typeof interaction.targetId !== "string") {
             errors.push(`${interactionPath}.targetId must be a string when provided.`);
           }
-        });
+          });
+        }
       }
     });
   }

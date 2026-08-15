@@ -93,7 +93,8 @@ test("creates deterministic standalone HTML for every current lesson surface", (
   assert.match(first.html, /<video[^>]+controls[^>]+playsinline/);
   assert.match(first.html, /Read transcript/);
   assert.match(first.html, /data-question-type="numeric"/);
-  assert.match(first.html, /data-focus-control/);
+  assert.match(first.html, /class="block-interaction-row" role="group"/);
+  assert.match(first.html, /data-lesson-action="focus"[^>]+data-action-target="bw-block-1"[^>]+aria-pressed="false"/);
   assert.match(first.html, /reading-progress-bar/);
 });
 
@@ -389,6 +390,40 @@ test("exports secure reusable buttons for links, focus, note reveals, and access
   assert.ok(unsafeExport.warnings.some((warning) => warning.includes("button block")));
 });
 
+test("exports every authored non-button interaction in order with secure accessible controls", () => {
+  const document = completeLesson();
+  const text = document.blocks.find((block) => block.id === "block-gradient-intro");
+  assert.ok(text?.kind === "text");
+  text.interactions = [
+    { id: "generic-focus", trigger: "click", action: "focus", label: "Focus this explanation" },
+    { id: "generic-link", trigger: "click", action: "open-link", label: "Open syllabus", url: "https://curriculum.example.com/gradient" },
+    { id: "generic-note", trigger: "click", action: "toggle-note", label: "Highlight recap", targetId: "block-key-idea" },
+    { id: "generic-modal", trigger: "click", action: "open-modal", label: "Open recap detail", targetId: "block-key-idea" },
+  ];
+
+  const content = contentSection(document);
+  content.blockIds = content.blockIds.filter((blockId) => blockId !== "block-key-idea");
+  const recap = createDefaultLessonSection("recap", "section-interaction-recap");
+  recap.title = "Interaction recap";
+  recap.body = "A target on another lesson page.";
+  recap.blockIds = ["block-key-idea"];
+  document.sections.push(recap);
+
+  const lessonExport = createLessonHtmlExport(document);
+  assert.deepEqual(lessonExport.warnings, []);
+  assert.match(lessonExport.html, /role="group" aria-label="Actions for Understanding linear relationships"/);
+  assert.match(lessonExport.html, /data-lesson-action="focus"[^>]+data-interaction-id="generic-focus"[^>]+data-action-target="bw-block-1"[^>]+aria-pressed="false"/);
+  assert.match(lessonExport.html, /data-lesson-action="open-link"[^>]+data-interaction-id="generic-link"[^>]+href="https:\/\/curriculum\.example\.com\/gradient"[^>]+rel="noopener noreferrer" referrerpolicy="no-referrer"/);
+  assert.match(lessonExport.html, /data-lesson-action="toggle-note"[^>]+data-interaction-id="generic-note"[^>]+data-action-target="bw-block-2"[^>]+aria-controls="bw-block-2"[^>]+aria-pressed="false"/);
+  assert.match(lessonExport.html, /data-lesson-action="open-modal"[^>]+data-interaction-id="generic-modal"[^>]+data-action-target="bw-block-2"[^>]+aria-controls="lesson-modal"[^>]+aria-haspopup="dialog"/);
+  const authoredOrder = ["generic-focus", "generic-link", "generic-note", "generic-modal"]
+    .map((interactionId) => lessonExport.html.indexOf(`data-interaction-id="${interactionId}"`));
+  assert.ok(authoredOrder.every((index) => index > -1));
+  assert.deepEqual([...authoredOrder].sort((left, right) => left - right), authoredOrder);
+  assert.match(lessonExport.html, /showContainingDeckPage\(target\)/);
+  assert.match(lessonExport.html, /target\.scrollIntoView\(\{behavior:"smooth",block:"nearest"\}\)/);
+});
+
 test("exports embeds with a fixed sandbox and safe external fallback", () => {
   const document = completeLesson();
   const html = createLessonHtmlExport(document).html;
@@ -471,8 +506,11 @@ test("reports unfinished content and widget companion requirements before publis
   const unsupported = completeLesson();
   const text = unsupported.blocks.find((block) => block.kind === "text");
   assert.ok(text);
-  text.interactions = [{ id: "open-link-test", trigger: "click", action: "open-link", label: "Open source", url: "https://example.com" }];
-  assert.ok(createLessonHtmlExport(unsupported).warnings.some((warning) => warning.includes("not implemented")));
+  text.interactions = [{ id: "open-link-test", trigger: "click", action: "open-link", label: "Open source", url: "javascript:alert(1)" }];
+  const unsafeInteraction = createLessonHtmlExport(unsupported);
+  assert.ok(unsafeInteraction.warnings.some((warning) => warning.includes("block interaction") && warning.includes("incomplete or unsafe")));
+  assert.doesNotMatch(unsafeInteraction.html, /href="javascript:/);
+  assert.match(unsafeInteraction.html, /data-interaction-id="open-link-test" disabled>Open source<\/button>/);
 });
 
 test("inlines uploaded image data and grants only the required CSP image source", () => {

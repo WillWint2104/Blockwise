@@ -4,13 +4,13 @@ import { useEffect, useRef, useState } from "react";
 import { AiLessonPanel } from "./ai-lesson-panel";
 import { AuthoringContextDrawer, type AuthoringTool } from "./authoring-context-drawer";
 import { AuthoringToolRail } from "./authoring-tool-rail";
+import { removeBlockAndClearInteractionTargets } from "./block-interaction-state";
 import { BlockInspector } from "./block-settings-panel";
 import { createDefaultBlock } from "./block-registry";
 import { ContentSectionInspector } from "./content-section-settings-panel";
 import {
   LessonCanvas,
   findBlockPlacement,
-  removeBlockAndClearButtonTargets,
   type BlockInsertionLocation,
 } from "./lesson-editor-canvas";
 import { LessonFileMenu } from "./lesson-file-menu";
@@ -478,7 +478,7 @@ export function EditorWorkspace() {
         ? [block.assetId]
         : []));
     const nextBlocks = removedSection.blockIds.reduce(
-      (current, blockId) => removeBlockAndClearButtonTargets(current, blockId),
+      (current, blockId) => removeBlockAndClearInteractionTargets(current, blockId),
       lessonDocument.blocks,
     );
     const retainedAssetIds = new Set(nextBlocks.flatMap((block) =>
@@ -536,6 +536,7 @@ export function EditorWorkspace() {
         onInsertBlock={insertBlock}
         onInsertBlocks={insertBlocks}
         onOpenAi={() => { setActiveTool(null); setAiOpen(true); }}
+        selectedBlock={currentBlock}
       />}
       {mode === "build" && activeTool === "pages" && <aside className="authoring-context-drawer authoring-context-sections"><div className="authoring-context-body"><LessonSectionsDrawer
         sections={lessonDocument.sections}

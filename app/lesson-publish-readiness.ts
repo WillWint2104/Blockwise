@@ -283,6 +283,12 @@ function exportWarningIssue(warning: string, index: number): LessonPublishIssue 
   } else if (/button block/.test(lower)) {
     title = "Finish button actions";
     action = "Give each button one complete supported click action.";
+  } else if (/additional button interaction/.test(lower)) {
+    title = "Use one action per button";
+    action = "Keep one primary click action on each button, and move any other actions to separate buttons or block controls.";
+  } else if (/block interaction.*(?:incomplete|unsafe)/.test(lower)) {
+    title = "Finish block interactions";
+    action = "Complete the label, secure link, or target for every affected block action.";
   } else if (/interaction/.test(lower)) {
     title = "Replace unsupported interactions";
     action = "Edit the affected blocks so every interaction works in standalone HTML.";
@@ -315,7 +321,7 @@ function exportWarningDedupeKey(warning: string): string | undefined {
   if (/media block|image block|video block/.test(lower)) return "media";
   if (/question block/.test(lower)) return "questions";
   if (/button block/.test(lower)) return "buttons";
-  if (/unsupported interaction|interaction.*not implemented/.test(lower)) return "interactions";
+  if (/unsupported interaction|interaction.*not implemented|block interaction.*(?:incomplete|unsafe)|additional button interaction/.test(lower)) return "interactions";
   if (/no external fallback|missing (an )?external fallback/.test(lower)) return "embed-fallbacks";
   if (/embed block/.test(lower)) return "embeds";
   if (/widget|companion|calculator|lesson tool/.test(lower)) return "widgets";

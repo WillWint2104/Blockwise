@@ -178,6 +178,41 @@ test("deduplicates a button action warning against its exact validation blocker"
   assert.match(interactionIssues[0].title, /Repair the action/);
 });
 
+test("maps generic block interaction warnings to actionable publish work", () => {
+  const mapped = createLessonPublishReadiness(lessonCopy(), [
+    "1 block interaction is incomplete or unsafe and will be disabled.",
+  ]);
+  const mappedIssue = mapped.groups.find((group) => group.id === "interactions")?.issues[0];
+  assert.equal(mappedIssue?.title, "Finish block interactions");
+  assert.match(mappedIssue?.action ?? "", /label, secure link, or target/i);
+
+  const invalid = lessonCopy();
+  const text = invalid.blocks.find((block) => block.kind === "text");
+  assert.ok(text?.kind === "text");
+  text.interactions = [{
+    id: "unsafe-generic-link",
+    trigger: "click",
+    action: "open-link",
+    label: "Open source",
+    url: "http://unsafe.example.edu/source",
+  }];
+  const deduplicated = createLessonPublishReadiness(invalid, [
+    "1 block interaction is incomplete or unsafe and will be disabled.",
+  ]);
+  const interactionIssues = deduplicated.groups.find((group) => group.id === "interactions")?.issues ?? [];
+  assert.equal(interactionIssues.length, 1);
+  assert.match(interactionIssues[0].title, /Repair the action/);
+});
+
+test("explains the one-primary-action contract for button blocks", () => {
+  const readiness = createLessonPublishReadiness(lessonCopy(), [
+    "1 additional button interaction cannot be represented because a button uses one primary click action.",
+  ]);
+  const issue = readiness.groups.find((group) => group.id === "interactions")?.issues[0];
+  assert.equal(issue?.title, "Use one action per button");
+  assert.match(issue?.action ?? "", /separate buttons or block controls/i);
+});
+
 test("names blocked downloads as drafts while preserving the public-ready filename", () => {
   const draftReadiness = createLessonPublishReadiness(lessonCopy(), ["1 media block is unfinished."]);
   const draftPlan = createLessonPackageDownloadPlan(draftReadiness, "gradient-and-change.zip");

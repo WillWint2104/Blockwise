@@ -97,7 +97,7 @@ body{background:var(--canvas)}
 .lesson-outcomes-section{position:relative;isolation:isolate;overflow:hidden}.outcomes-inner{position:relative;z-index:2;grid-template-areas:"copy goals"}.outcomes-copy{grid-area:copy}.outcomes-goals{grid-area:goals;min-width:0}.lesson-outcomes-image{grid-area:media;overflow:hidden;margin:0;border:1px solid color-mix(in srgb,var(--accent) 22%,var(--border));border-radius:18px;background:var(--surface);box-shadow:var(--flow-shadow)}.lesson-outcomes-image img{display:block;width:100%;height:100%;min-height:260px;max-height:560px;object-fit:cover}.lesson-outcomes-background-image{position:absolute;inset:0;z-index:0;width:100%;height:100%;object-fit:cover}.lesson-outcomes-background-scrim{position:absolute;inset:0;z-index:1;background:color-mix(in srgb,var(--outcomes-bg) 88%,transparent)}.outcomes-image-top .outcomes-inner{grid-template-areas:"media media" "copy goals"}.outcomes-image-left .outcomes-inner{grid-template-columns:minmax(280px,.9fr) minmax(320px,1.1fr);grid-template-areas:"media copy" "media goals"}.outcomes-image-right .outcomes-inner{grid-template-columns:minmax(320px,1.1fr) minmax(280px,.9fr);grid-template-areas:"copy media" "goals media"}.outcomes-image-left .lesson-outcomes-image,.outcomes-image-right .lesson-outcomes-image{align-self:stretch}.outcomes-image-left .lesson-outcomes-image img,.outcomes-image-right .lesson-outcomes-image img{max-height:none}.outcome-number::before{content:none}.outcome-copy{min-width:0}.outcome-copy p{margin:0}.syllabus-link{display:inline-flex;align-items:center;margin-top:11px;border:1px solid color-mix(in srgb,var(--accent) 28%,var(--border));border-radius:999px;background:var(--surface);color:var(--accent);padding:7px 11px;font-size:.76rem;font-weight:850;line-height:1.25;text-decoration:none}.syllabus-link:hover{text-decoration:underline;text-underline-offset:3px}
 .section-deck-page[hidden]{display:none!important}.section-deck:not(.is-paged) .section-deck-page+.section-deck-page{margin-top:24px;padding-top:24px;border-top:1px solid var(--border)}.section-pager{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:24px;border-top:1px solid var(--border);padding-top:18px}.lesson-content-flow>.section-pager{margin:0;padding:18px clamp(30px,5vw,52px)}.section-pager button{border:1px solid var(--border);border-radius:999px;background:var(--surface);color:var(--accent);padding:9px 14px;font-size:.79rem;font-weight:850;cursor:pointer}.section-pager button:disabled{opacity:.42;cursor:not-allowed}.section-pager [data-deck-status]{color:var(--muted);font-size:.78rem;font-weight:800}.section-deck-page:focus{outline:0}
 .lesson-content-flow.layout-cards,.lesson-content-flow.layout-spotlight{overflow:visible;border:0;background:transparent;box-shadow:none}.lesson-content-flow.layout-cards .lesson-content-page{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px}.lesson-content-flow.layout-cards .lesson-block{border:1px solid var(--border);border-radius:16px;background:var(--surface);box-shadow:0 12px 34px #13291f0d}.lesson-content-flow.layout-cards .lesson-block+.lesson-block::before{display:none}.lesson-content-flow.layout-cards .lesson-block.callout{background:var(--callout)}.lesson-content-flow.layout-cards .lesson-block.question{background:var(--question)}.lesson-content-flow.layout-spotlight .lesson-content-page{display:grid;gap:24px}.lesson-content-flow.layout-spotlight .lesson-block{min-height:min(520px,70svh);display:flex;flex-direction:column;justify-content:center;border:1px solid var(--border);border-radius:24px;background:var(--surface);box-shadow:var(--flow-shadow)}.lesson-content-flow.layout-spotlight .lesson-block+.lesson-block::before{display:none}.lesson-content-flow.layout-spotlight .lesson-block.callout{background:var(--callout)}.lesson-content-flow.layout-spotlight .lesson-block.question{background:var(--question)}
-.lesson-block.is-highlighted-note{background:color-mix(in srgb,var(--focus) 12%,var(--surface))!important;box-shadow:inset 0 0 0 3px var(--focus)!important}.lesson-button-row{display:flex;margin-top:24px}.lesson-button-row.align-left{justify-content:flex-start}.lesson-button-row.align-center{justify-content:center}.lesson-button-row.align-right{justify-content:flex-end}.lesson-action{display:inline-flex;min-height:46px;align-items:center;justify-content:center;gap:9px;border:1px solid transparent;border-radius:10px;padding:11px 17px;font:inherit;font-size:.9rem;font-weight:850;line-height:1.2;text-decoration:none;cursor:pointer}.lesson-action-primary{background:var(--accent);color:var(--on-accent)}.lesson-action-secondary{border-color:var(--accent);background:var(--surface);color:var(--accent)}.lesson-action-text{background:transparent;color:var(--accent);padding-inline:5px;text-decoration:underline;text-underline-offset:4px}.lesson-action:disabled{opacity:.45;cursor:not-allowed}.lesson-button-symbol{font-size:1.05em}
+.lesson-block.is-highlighted-note{background:color-mix(in srgb,var(--focus) 12%,var(--surface))!important;box-shadow:inset 0 0 0 3px var(--focus)!important}.lesson-button-row{display:flex;margin-top:24px}.lesson-button-row.align-left{justify-content:flex-start}.lesson-button-row.align-center{justify-content:center}.lesson-button-row.align-right{justify-content:flex-end}.lesson-action{display:inline-flex;min-height:46px;align-items:center;justify-content:center;gap:9px;border:1px solid transparent;border-radius:10px;padding:11px 17px;font:inherit;font-size:.9rem;font-weight:850;line-height:1.2;text-decoration:none;cursor:pointer}.lesson-action-primary{background:var(--accent);color:var(--on-accent)}.lesson-action-secondary{border-color:var(--accent);background:var(--surface);color:var(--accent)}.lesson-action-text{background:transparent;color:var(--accent);padding-inline:5px;text-decoration:underline;text-underline-offset:4px}.lesson-action:disabled{opacity:.45;cursor:not-allowed}.lesson-button-symbol{font-size:1.05em}.block-interaction-row{display:flex;flex-wrap:wrap;align-items:center;gap:9px;margin-top:22px;padding-top:18px;border-top:1px solid var(--border)}.block-interaction-control{min-height:40px;border-radius:999px;padding:8px 13px;font-size:.78rem}
 .lesson-modal{width:min(720px,calc(100% - 28px));max-height:min(82svh,760px);overflow:auto;border:1px solid var(--border);border-radius:18px;background:var(--surface);color:var(--text);padding:0;box-shadow:0 32px 100px #07100c55}.lesson-modal::backdrop{background:#07100c99;backdrop-filter:blur(3px)}.lesson-modal-head{position:sticky;z-index:2;top:0;display:flex;align-items:center;justify-content:space-between;gap:16px;border-bottom:1px solid var(--border);background:var(--surface);padding:16px 18px}.lesson-modal-head h2{margin:0;font-family:var(--heading);font-size:1.25rem}.lesson-modal-close{border:1px solid var(--border);border-radius:999px;background:var(--surface);color:var(--accent);padding:7px 12px;font-weight:850;cursor:pointer}.lesson-modal-content{padding:20px}.lesson-modal-content .lesson-block{margin:0;border:0;box-shadow:none;padding:0}.lesson-modal-content .focus-control,.lesson-modal-content .lesson-button-row{display:none}
 .focus-control:focus-visible,.question-form input:focus-visible,.question-form button:focus-visible,.embed-fallback:focus-visible,.syllabus-link:focus-visible,.section-pager button:focus-visible,.lesson-action:focus-visible,.lesson-modal-close:focus-visible,.lesson-section-nav-toggle:focus-visible,.lesson-section-navigation a:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
 .lesson-practice-section{background:color-mix(in srgb,var(--accent) 7%,var(--surface))}.lesson-recap-section{background:var(--outcomes-bg)}.lesson-transition-section,.lesson-completion-section{min-height:56svh;display:grid;place-items:center;padding:clamp(78px,12vw,150px) 22px}.lesson-transition-section{background:var(--hero-bg);color:var(--hero-ink)}.lesson-completion-section{background:var(--surface);border-block:1px solid var(--border)}.designed-section-inner{width:min(760px,calc(100% - 32px));margin-inline:auto;text-align:center}.designed-section-inner h2{margin:0;font-family:var(--heading);font-size:clamp(2.6rem,7vw,5.4rem);font-weight:600;line-height:1;letter-spacing:-.045em;text-wrap:balance}.designed-section-inner>p:last-child{max-width:620px;margin:24px auto 0;color:var(--muted);font-size:1.05rem}.lesson-transition-section .section-kicker,.lesson-transition-section .designed-section-inner>p:last-child{color:var(--hero-muted)}
@@ -700,7 +700,7 @@ export function getLessonExportableWidgets(document: LessonDocument): Exportable
 function renderWidgetTray(widgets: readonly ExportableWidget[]): string {
   if (!widgets.length) return "";
   const launchers = widgets.map((widget) => `<button type="button" class="widget-chip" data-widget-launch data-widget-id="${escapeHtml(widget.domId)}" aria-expanded="false" aria-controls="${escapeHtml(widget.domId)}-window" aria-haspopup="dialog"><b aria-hidden="true">${escapeHtml(widget.definition.glyph)}</b><span>${escapeHtml(widget.launchLabel)}</span><i aria-hidden="true">&#8599;</i></button>`).join("");
-  const windows = widgets.map((widget) => `<div id="${escapeHtml(widget.domId)}-window" class="floating-widget" data-widget-window data-widget-id="${escapeHtml(widget.domId)}" data-widget-label="${escapeHtml(widget.launchLabel)}" data-intrinsic-width="${escapeHtml(widget.definition.intrinsicWidth)}" data-intrinsic-height="${escapeHtml(widget.definition.intrinsicHeight)}" data-min-fit-scale="${escapeHtml(widget.definition.minFitScale)}" data-default-width="${escapeHtml(widget.definition.defaultWidth)}" data-default-height="${escapeHtml(widget.definition.defaultHeight)}" role="dialog" aria-modal="false" aria-label="${escapeHtml(widget.launchLabel)} floating widget" hidden><div class="floating-widget-head" data-widget-drag-handle tabindex="0" aria-label="${escapeHtml(widget.launchLabel)} window. Drag to move, use arrow keys, or press Shift Escape from inside the tool to close it."><span class="widget-drag-handle" aria-hidden="true">&#10247;</span><span class="widget-title-mark" aria-hidden="true">${escapeHtml(widget.definition.glyph)}</span><div class="widget-title-copy"><strong>${escapeHtml(widget.launchLabel)}</strong><small>Auto-fit &middot; Shift+Esc closes</small></div><div class="widget-zoom-controls" role="group" aria-label="${escapeHtml(widget.launchLabel)} zoom"><button type="button" data-widget-fit aria-pressed="true">Fit <small data-widget-fit-percent>100%</small></button><button type="button" data-widget-actual aria-pressed="false">100%</button></div><a class="widget-external-link" href="${escapeHtml(widget.definition.source)}" target="_blank" rel="noopener noreferrer" aria-label="Open ${escapeHtml(widget.launchLabel)} in a new tab" title="Open in a new tab">&#8599;</a><button type="button" data-widget-maximize aria-pressed="false" aria-label="Maximize ${escapeHtml(widget.launchLabel)}" title="Maximize window">&#10530;</button><button type="button" data-widget-minimize aria-pressed="false" aria-label="Minimize ${escapeHtml(widget.launchLabel)}" title="Minimize">&minus;</button><button type="button" data-widget-close aria-label="Close ${escapeHtml(widget.launchLabel)}" title="Close">&times;</button></div><div class="floating-widget-body" data-widget-body><div class="widget-loading" data-widget-loading><span aria-hidden="true"></span><strong>Loading ${escapeHtml(widget.launchLabel)}&hellip;</strong></div><div class="widget-viewport" data-widget-viewport><div class="widget-stage-centre"><div class="widget-scale-stage" data-widget-stage><iframe src="${escapeHtml(widget.definition.source)}" title="${escapeHtml(widget.definition.description)}. Press Shift Escape to close the tool window." width="${escapeHtml(widget.definition.intrinsicWidth)}" height="${escapeHtml(widget.definition.intrinsicHeight)}" sandbox="allow-scripts" allow="clipboard-write" referrerpolicy="no-referrer" loading="lazy"></iframe></div></div></div><span class="widget-scale-live sr-only" data-widget-scale-live aria-live="polite"></span></div></div>`).join("");
+  const windows = widgets.map((widget) => `<div id="${escapeHtml(widget.domId)}-window" class="floating-widget" data-widget-window data-widget-id="${escapeHtml(widget.domId)}" data-widget-label="${escapeHtml(widget.launchLabel)}" data-intrinsic-width="${escapeHtml(widget.definition.intrinsicWidth)}" data-intrinsic-height="${escapeHtml(widget.definition.intrinsicHeight)}" data-min-fit-scale="${escapeHtml(widget.definition.minFitScale)}" data-default-width="${escapeHtml(widget.definition.defaultWidth)}" data-default-height="${escapeHtml(widget.definition.defaultHeight)}" role="dialog" aria-modal="false" aria-label="${escapeHtml(widget.launchLabel)} floating widget" hidden><div class="floating-widget-head" data-widget-drag-handle tabindex="0" aria-label="${escapeHtml(widget.launchLabel)} window. Drag to move, use arrow keys, or press Shift Escape from inside the tool to close it."><span class="widget-drag-handle" aria-hidden="true">&#10247;</span><span class="widget-title-mark" aria-hidden="true">${escapeHtml(widget.definition.glyph)}</span><div class="widget-title-copy"><strong>${escapeHtml(widget.launchLabel)}</strong><small>Auto-fit &middot; Shift+Esc closes</small></div><div class="widget-zoom-controls" role="group" aria-label="${escapeHtml(widget.launchLabel)} zoom"><button type="button" data-widget-fit aria-pressed="true">Fit <small data-widget-fit-percent>100%</small></button><button type="button" data-widget-actual aria-pressed="false">100%</button></div><a class="widget-external-link" href="${escapeHtml(widget.definition.source)}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer" aria-label="Open ${escapeHtml(widget.launchLabel)} in a new tab" title="Open in a new tab">&#8599;</a><button type="button" data-widget-maximize aria-pressed="false" aria-label="Maximize ${escapeHtml(widget.launchLabel)}" title="Maximize window">&#10530;</button><button type="button" data-widget-minimize aria-pressed="false" aria-label="Minimize ${escapeHtml(widget.launchLabel)}" title="Minimize">&minus;</button><button type="button" data-widget-close aria-label="Close ${escapeHtml(widget.launchLabel)}" title="Close">&times;</button></div><div class="floating-widget-body" data-widget-body><div class="widget-loading" data-widget-loading><span aria-hidden="true"></span><strong>Loading ${escapeHtml(widget.launchLabel)}&hellip;</strong></div><div class="widget-viewport" data-widget-viewport><div class="widget-stage-centre"><div class="widget-scale-stage" data-widget-stage><iframe src="${escapeHtml(widget.definition.source)}" title="${escapeHtml(widget.definition.description)}. Press Shift Escape to close the tool window." width="${escapeHtml(widget.definition.intrinsicWidth)}" height="${escapeHtml(widget.definition.intrinsicHeight)}" sandbox="allow-scripts" allow="clipboard-write" referrerpolicy="no-referrer" loading="lazy"></iframe></div></div></div><span class="widget-scale-live sr-only" data-widget-scale-live aria-live="polite"></span></div></div>`).join("");
   return `<aside class="learner-widget-layer" data-widget-layer><div class="widget-chip-tray" aria-label="Lesson tools"><span class="widget-chip-label">Lesson tools</span>${launchers}</div>${windows}</aside>`;
 }
 
@@ -729,7 +729,7 @@ function renderIframe(block: IframeBlock): string {
   const source = safeHttpsUrl(block.embedUrl);
   const fallback = safeHttpsUrl(block.fallbackUrl);
   const title = block.accessibleTitle.trim();
-  const fallbackLink = fallback ? `<a class="embed-fallback" href="${escapeHtml(fallback)}" target="_blank" rel="noopener noreferrer">Open accessible fallback <span class="new-tab-cue">(opens in a new tab)</span></a>` : "";
+  const fallbackLink = fallback ? `<a class="embed-fallback" href="${escapeHtml(fallback)}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">Open accessible fallback <span class="new-tab-cue">(opens in a new tab)</span></a>` : "";
   if (!source || !title) return renderPlaceholder("embed", title || block.body) + fallbackLink;
   return `<div class="authored-embed"><iframe src="${escapeHtml(source)}" title="${escapeHtml(title)}" loading="lazy" sandbox="allow-forms allow-pointer-lock allow-presentation allow-scripts" allow="fullscreen" referrerpolicy="no-referrer" allowfullscreen></iframe>${fallbackLink}</div>`;
 }
@@ -772,7 +772,7 @@ function renderButton(
   if (interaction?.action === "open-link") {
     const url = safeHttpsUrl(interaction.url);
     if (url) {
-      control = `<a class="${className}" data-lesson-action="open-link" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${contents}<span class="sr-only"> (opens in a new tab)</span></a>`;
+      control = `<a class="${className}" data-lesson-action="open-link" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">${contents}<span class="sr-only"> (opens in a new tab)</span></a>`;
     }
   } else if (interaction?.action === "focus") {
     const targetId = interaction.targetId
@@ -796,6 +796,83 @@ function renderButton(
   return `<div class="lesson-button-row align-${alignment}" data-button-style="${style}" data-button-alignment="${alignment}" data-button-action="${escapeHtml(interaction?.action ?? "none")}">${control}</div>`;
 }
 
+function defaultInteractionLabel(interaction: BlockInteraction): string {
+  if (interaction.action === "focus") return "Focus reading";
+  if (interaction.action === "toggle-note") return "Highlight note";
+  if (interaction.action === "open-link") return "Open link";
+  if (interaction.action === "open-modal") return "Open detail";
+  return "Unavailable action";
+}
+
+function interactionCanExport(
+  interaction: BlockInteraction,
+  targetIds: ReadonlySet<string>,
+): boolean {
+  if (interaction.trigger !== "click" || !interaction.label.trim()) return false;
+  if (interaction.action === "open-link") return Boolean(safeHttpsUrl(interaction.url));
+  if (interaction.action === "focus") return !interaction.targetId || targetIds.has(interaction.targetId);
+  if (interaction.action === "toggle-note" || interaction.action === "open-modal") {
+    return Boolean(interaction.targetId && targetIds.has(interaction.targetId));
+  }
+  return false;
+}
+
+function renderBlockInteractionControl(
+  interaction: BlockInteraction,
+  exportId: string,
+  targetDomIds: ReadonlyMap<string, string>,
+): string {
+  const label = interaction.label.trim() || defaultInteractionLabel(interaction);
+  const className = "lesson-action lesson-action-secondary block-interaction-control";
+  const interactionId = interaction.id.trim()
+    ? ` data-interaction-id="${escapeHtml(interaction.id)}"`
+    : "";
+
+  if (interaction.trigger === "click" && interaction.action === "open-link") {
+    const url = safeHttpsUrl(interaction.url);
+    if (url) {
+      return `<a class="${className}" data-lesson-action="open-link"${interactionId} href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer"><span>${escapeHtml(label)}</span><span class="sr-only"> (opens in a new tab)</span></a>`;
+    }
+  }
+
+  if (interaction.trigger === "click" && interaction.action === "focus") {
+    const targetId = interaction.targetId
+      ? targetDomIds.get(interaction.targetId)
+      : exportId;
+    if (targetId) {
+      return `<button type="button" class="${className}" data-lesson-action="focus"${interactionId} data-action-target="${escapeHtml(targetId)}" data-action-label="${escapeHtml(label)}" aria-pressed="false">${escapeHtml(label)}</button>`;
+    }
+  }
+
+  if (interaction.trigger === "click" && interaction.action === "toggle-note") {
+    const targetId = interaction.targetId ? targetDomIds.get(interaction.targetId) : undefined;
+    if (targetId) {
+      return `<button type="button" class="${className}" data-lesson-action="toggle-note"${interactionId} data-action-target="${escapeHtml(targetId)}" aria-controls="${escapeHtml(targetId)}" aria-pressed="false">${escapeHtml(label)}</button>`;
+    }
+  }
+
+  if (interaction.trigger === "click" && interaction.action === "open-modal") {
+    const targetId = interaction.targetId ? targetDomIds.get(interaction.targetId) : undefined;
+    if (targetId) {
+      return `<button type="button" class="${className}" data-lesson-action="open-modal"${interactionId} data-action-target="${escapeHtml(targetId)}" aria-controls="lesson-modal" aria-haspopup="dialog">${escapeHtml(label)}</button>`;
+    }
+  }
+
+  return `<button type="button" class="${className}"${interactionId} disabled>${escapeHtml(label)}</button>`;
+}
+
+function renderBlockInteractionRow(
+  block: LessonBlock,
+  exportId: string,
+  targetDomIds: ReadonlyMap<string, string>,
+): string {
+  if (block.kind === "button" || !block.interactions?.length) return "";
+  const controls = block.interactions
+    .map((interaction) => renderBlockInteractionControl(interaction, exportId, targetDomIds))
+    .join("");
+  return `<div class="block-interaction-row" role="group" aria-label="Actions for ${escapeHtml(block.title)}">${controls}</div>`;
+}
+
 function renderBlock(
   block: LessonBlock,
   assets: Map<string, AssetIntent>,
@@ -803,16 +880,6 @@ function renderBlock(
   targetDomIds: ReadonlyMap<string, string>,
 ): string {
   const exportId = `bw-block-${index + 1}`;
-  const focusInteraction = block.kind === "button"
-    ? undefined
-    : block.interactions?.find((interaction) => interaction.trigger === "click" && interaction.action === "focus");
-  const requestedFocusTarget = focusInteraction?.targetId
-    ? targetDomIds.get(focusInteraction.targetId)
-    : undefined;
-  const focusTarget = requestedFocusTarget ?? exportId;
-  const focusControl = focusInteraction
-    ? `<button type="button" class="focus-control" data-focus-control data-lesson-action="focus" data-action-target="${escapeHtml(focusTarget)}" data-action-label="${escapeHtml(focusInteraction.label || block.title)}" aria-pressed="false">Focus reading: ${escapeHtml(focusInteraction.label || block.title)}</button>`
-    : "";
   const calloutMark = block.kind === "callout" ? `<span class="callout-mark" aria-hidden="true">!</span>` : "";
   let lead = "";
   let supplement = "";
@@ -822,7 +889,8 @@ function renderBlock(
   if (block.kind === "code") supplement = renderCode(block);
   if (block.kind === "question") supplement = renderQuestion(block, exportId);
   if (block.kind === "button") supplement = renderButton(block, exportId, targetDomIds);
-  return `<article id="${exportId}" class="lesson-block ${escapeHtml(block.kind)}" data-lesson-block data-block-kind="${escapeHtml(block.kind)}">${focusControl}${calloutMark}${lead}<h3 class="block-heading">${escapeHtml(block.title)}</h3><p class="block-body">${escapeHtml(block.body)}</p>${supplement}</article>`;
+  const interactionRow = renderBlockInteractionRow(block, exportId, targetDomIds);
+  return `<article id="${exportId}" class="lesson-block ${escapeHtml(block.kind)}" data-lesson-block data-block-kind="${escapeHtml(block.kind)}">${calloutMark}${lead}<h3 class="block-heading">${escapeHtml(block.title)}</h3><p class="block-body">${escapeHtml(block.body)}</p>${supplement}${interactionRow}</article>`;
 }
 
 function sectionHeading(section: LessonSection, fallback: string): string {
@@ -886,7 +954,7 @@ function renderOutcomesSection(
     const items = page.map(({ text, index }) => {
       const syllabusLink = syllabusLinks.get(index);
       const link = syllabusLink
-        ? `<a class="syllabus-link" href="${escapeHtml(syllabusLink.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(syllabusLink.label)}<span class="sr-only"> (opens in a new tab)</span></a>`
+        ? `<a class="syllabus-link" href="${escapeHtml(syllabusLink.url)}" target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer">${escapeHtml(syllabusLink.label)}<span class="sr-only"> (opens in a new tab)</span></a>`
         : "";
       return `<li><span class="outcome-number" aria-hidden="true">${String(index + 1).padStart(2, "0")}</span><div class="outcome-copy"><p>${escapeHtml(text)}</p>${link}</div></li>`;
     }).join("");
@@ -984,19 +1052,18 @@ function exportWarnings(
   const missingEmbedFallbacks = renderedBlocks.filter((block) => block.kind === "iframe" && safeHttpsUrl(block.embedUrl) && !safeHttpsUrl(block.fallbackUrl)).length;
   const unfinishedQuestions = renderedBlocks.filter((block) => block.kind === "question" && !questionCanBeGraded(block)).length;
   let unfinishedButtons = 0;
-  let unsupportedInteractions = 0;
+  let unfinishedBlockInteractions = 0;
+  let additionalButtonInteractions = 0;
   renderedBlocks.forEach((block) => {
     const interactions = block.interactions ?? [];
     if (block.kind !== "button") {
-      unsupportedInteractions += interactions.filter((interaction) => interaction.action !== "focus").length;
+      unfinishedBlockInteractions += interactions.filter((interaction) => !interactionCanExport(interaction, blockIds)).length;
       return;
     }
     const interaction = firstClickInteraction(block);
-    unsupportedInteractions += Math.max(0, interactions.filter((candidate) => candidate.trigger === "click").length - 1);
+    additionalButtonInteractions += Math.max(0, interactions.length - (interaction ? 1 : 0));
     if (!interaction) { unfinishedButtons += 1; return; }
-    if (interaction.action === "open-link" && !safeHttpsUrl(interaction.url)) { unfinishedButtons += 1; return; }
-    if (interaction.action === "focus" && interaction.targetId && !blockIds.has(interaction.targetId)) { unfinishedButtons += 1; return; }
-    if ((interaction.action === "toggle-note" || interaction.action === "open-modal") && (!interaction.targetId || !blockIds.has(interaction.targetId))) { unfinishedButtons += 1; return; }
+    if (!interactionCanExport(interaction, blockIds)) unfinishedButtons += 1;
   });
   if (unfinishedMedia) warnings.push(`${unfinishedMedia} media block${unfinishedMedia === 1 ? " is" : "s are"} unfinished.`);
   if (unfinishedEmbeds) warnings.push(`${unfinishedEmbeds} embed block${unfinishedEmbeds === 1 ? " is" : "s are"} missing a secure source or accessible title.`);
@@ -1004,7 +1071,8 @@ function exportWarnings(
   if (unfinishedQuestions) warnings.push(`${unfinishedQuestions} question block${unfinishedQuestions === 1 ? " is" : "s are"} not ready for learner checking.`);
   if (unfinishedSyllabusLinks) warnings.push(`${unfinishedSyllabusLinks} syllabus link${unfinishedSyllabusLinks === 1 ? " is" : "s are"} incomplete or unsafe and will be omitted.`);
   if (unfinishedButtons) warnings.push(`${unfinishedButtons} button block${unfinishedButtons === 1 ? " has" : "s have"} no usable click action.`);
-  if (unsupportedInteractions) warnings.push(`${unsupportedInteractions} interaction${unsupportedInteractions === 1 ? " is" : "s are"} not implemented in standalone HTML yet.`);
+  if (unfinishedBlockInteractions) warnings.push(`${unfinishedBlockInteractions} block interaction${unfinishedBlockInteractions === 1 ? " is" : "s are"} incomplete or unsafe and will be disabled.`);
+  if (additionalButtonInteractions) warnings.push(`${additionalButtonInteractions} additional button interaction${additionalButtonInteractions === 1 ? " cannot" : "s cannot"} be represented because a button uses one primary click action.`);
   const exportableWidgets = getLessonExportableWidgets(document);
   const unavailableWidgets = document.widgets.length - exportableWidgets.length;
   const bundledKeys = new Set(bundledWidgetRegistryKeys);
@@ -1078,8 +1146,8 @@ export function createLessonHtmlExport(
   if (exportableWidgets.length) frameOrigins.add("'self'");
   const sources = (origins: Set<string>) => origins.size ? [...origins].sort().join(" ") : "'none'";
   const styleHash = exportableWidgets.length
-    ? "h0O0+HU5lKt4dr4o5lhjlfJ5i2rz0d/zIEETuDuCrOQ="
-    : "QD+RKimVl1HJSm16xu6CpCan3odCNPeFEepUg1sLQwQ=";
+    ? "Gbv1xe0mvScGdpDkqtqyVYr+6+a2Ii325PJEOBhF0lc="
+    : "i1sLRdddzCazFZjNWmsAVHJCbxQSXXIXl+yy8Qn/Fbo=";
   const scriptHash = exportableWidgets.length
     ? "/LoqzY3Jfy2vQVeq+6ZGHBRdNTH52/4zITdFzwucLkg="
     : "e0yhroMhau6rtU+nTjmJh+WYbSSG59tUs0z+lw23GYI=";

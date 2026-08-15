@@ -231,9 +231,12 @@
 .lesson-button:focus-visible { outline: 3px solid var(--lesson-focus-ring); outline-offset: 3px; }
 .lesson-button:disabled { cursor: not-allowed; opacity: .5; }
 .lesson-button-symbol { flex: none; font-size: 1.05em; }
+.block-interaction-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 16px; }
+.block-interaction-controls .interaction-hint { position: static; inset: auto; min-height: 36px; display: inline-flex; align-items: center; justify-content: center; padding: 8px 11px; font-size: 11px; line-height: 1.25; text-decoration: none; }
+.block-interaction-controls .interaction-hint:disabled { cursor: not-allowed; opacity: .5; }
 .content-block.note-highlighted { border-color: var(--lesson-focus-ring); background: color-mix(in srgb, var(--lesson-focus-ring) 10%, var(--lesson-surface)); box-shadow: 0 0 0 4px color-mix(in srgb, var(--lesson-focus-ring) 22%, transparent); }
 .lesson-action-modal-backdrop { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 24px; background: #07100cb8; }
-.lesson-action-modal { width: min(620px, 100%); max-height: min(720px, calc(100vh - 48px)); overflow: auto; border: var(--lesson-border-width) solid var(--lesson-border); border-radius: var(--lesson-card-radius); background: var(--lesson-surface); color: var(--lesson-text); box-shadow: 0 28px 90px #07100c70; }
+.lesson-action-modal { width: min(620px, 100%); max-height: min(720px, calc(100vh - 48px)); overflow: auto; border: var(--lesson-border-width, 1px) solid var(--lesson-border, #d5e0db); border-radius: var(--lesson-card-radius, 12px); background: var(--lesson-surface, #fff); color: var(--lesson-text, #17211d); box-shadow: 0 28px 90px #07100c70; }
 .lesson-action-modal-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; padding: 24px 26px 18px; border-bottom: var(--lesson-border-width) solid var(--lesson-border); }
 .lesson-action-modal-head h2 { margin: 0; font-family: var(--lesson-heading-font); font-size: clamp(24px, 4vw, 34px); line-height: 1.15; }
 .lesson-action-modal-close { width: 38px; height: 38px; flex: none; border: 1px solid var(--lesson-border); border-radius: var(--lesson-control-radius); background: var(--lesson-surface); color: var(--lesson-text); font-size: 22px; line-height: 1; }
@@ -241,6 +244,10 @@
 .lesson-action-modal-body { padding: 22px 26px 28px; color: var(--lesson-muted); font-size: 16px; line-height: 1.75; white-space: pre-line; }
 .lesson-action-modal-body p { margin: 0; }
 .lesson-action-modal-body pre { margin: 20px 0 0; overflow: auto; border-radius: calc(var(--lesson-control-radius) * .8); background: color-mix(in srgb, var(--lesson-text) 7%, var(--lesson-surface)); padding: 16px; color: var(--lesson-text); white-space: pre; }
+.lesson-action-modal-question { margin-top: 20px; padding: 16px 18px; border: var(--lesson-border-width, 1px) solid var(--lesson-border, #d5e0db); border-radius: var(--lesson-control-radius, 8px); background: var(--lesson-question-surface, #f4f8f6); }
+.lesson-action-modal-question > span,
+.lesson-action-modal-question-note { color: var(--lesson-text, #17211d); font-size: 12px; font-weight: 800; }
+.lesson-action-modal-question ul { margin: 10px 0 0; padding-left: 22px; white-space: normal; }
 .lesson-block-flow .content-block.selected { border-color: var(--lesson-accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--lesson-accent) 16%, transparent); }
 .lesson-block-flow button,
 .lesson-block-flow input,

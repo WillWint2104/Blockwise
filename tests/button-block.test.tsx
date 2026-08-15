@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { ButtonBlockView } from "../app/button-block";
-import { LessonActionModal, LessonCanvas, removeBlockAndClearButtonTargets } from "../app/lesson-editor-canvas";
+import { removeBlockAndClearInteractionTargets } from "../app/block-interaction-state";
+import { LessonActionModal, LessonCanvas } from "../app/lesson-editor-canvas";
 import { AuthoringContextDrawer } from "../app/authoring-context-drawer";
 import {
   createButtonClickInteraction,
@@ -219,7 +220,7 @@ test("deleting a target clears dependent Button target IDs in the same block upd
     targetId: "another-block",
   }];
 
-  const next = removeBlockAndClearButtonTargets([target, dependent, unaffected], target.id);
+  const next = removeBlockAndClearInteractionTargets([target, dependent, unaffected], target.id);
   assert.equal(next.some((block) => block.id === target.id), false);
   const repaired = next.find((block) => block.id === dependent.id);
   assert.ok(repaired?.kind === "button");

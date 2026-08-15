@@ -13,10 +13,11 @@ import {
   BLOCK_LIBRARY_GROUPS,
   type BlockDefinition,
 } from "./block-registry";
+import { INTERACTION_ACTION_OPTIONS } from "./block-interaction-editor";
 import {
   type AssetIntent,
   type BlockKind,
-  type InteractionAction,
+  type LessonBlock,
   type LessonTheme,
 } from "./lesson-document";
 import {
@@ -43,6 +44,7 @@ export interface AuthoringContextDrawerProps {
   onOpenAi: () => void;
   theme: LessonTheme;
   onThemeChange: (presetId: LessonThemePresetId) => void;
+  selectedBlock?: LessonBlock;
 }
 
 type LibraryTab = "blocks" | "patterns" | "my-blocks";
@@ -135,45 +137,6 @@ const ASSET_INTENT_TEMPLATES = [
     transcriptRequired: true,
   },
 ] as const satisfies readonly AssetIntent[];
-
-const INTERACTION_OPTIONS = [
-  {
-    action: "focus",
-    label: "Reading focus",
-    description: "Bring one block forward and dim surrounding content.",
-    destination: "This block",
-  },
-  {
-    action: "toggle-note",
-    label: "Reveal a note",
-    description: "Show or hide supporting content from a learner-controlled trigger.",
-    destination: "Target block",
-  },
-  {
-    action: "open-modal",
-    label: "Open a window",
-    description: "Present deeper content in a focused, dismissible dialog.",
-    destination: "Target block",
-  },
-  {
-    action: "open-link",
-    label: "Open a link",
-    description: "Visit a reviewed HTTPS resource with a clear destination label.",
-    destination: "Secure URL",
-  },
-] as const satisfies readonly {
-  action: InteractionAction;
-  label: string;
-  description: string;
-  destination: string;
-}[];
-
-const PLANNED_INTERACTIONS = [
-  "Tooltip",
-  "Play audio",
-  "Scroll to anchor",
-  "Drag and drop",
-] as const;
 
 function BlockAnatomyPreview({
   definition,
@@ -715,77 +678,53 @@ function AssetsContext({
   );
 }
 
-function InteractionsContext() {
-  const fieldName = useId();
+function InteractionsContext({ selectedBlock }: { selectedBlock?: LessonBlock }) {
+  const interactions = selectedBlock?.interactions ?? [];
 
-  return (
-    <form className="interactions-context" onSubmit={(event) => event.preventDefault()}>
-      <fieldset className="interaction-trigger-fieldset">
-        <legend>Trigger</legend>
-        <div className="segmented-control">
-          <label>
-            <input
-              type="radio"
-              name={`${fieldName}-trigger`}
-              value="click"
-              defaultChecked
-            />
-            Click or tap
-          </label>
-          <label>
-            <input type="radio" name={`${fieldName}-trigger`} value="hover" disabled />
-            Hover
-            <small>Planned</small>
-          </label>
-        </div>
-      </fieldset>
+  return <div className="interactions-context">
+    {selectedBlock ? <section className="interaction-context-selection" aria-labelledby="selected-interaction-block">
+      <span className="interaction-context-kind" aria-hidden="true">{selectedBlock.kind.slice(0, 1).toUpperCase()}</span>
+      <div>
+        <small>Selected {selectedBlock.kind} block</small>
+        <h3 id="selected-interaction-block">{selectedBlock.kind === "button" ? selectedBlock.label : selectedBlock.title}</h3>
+        <p>{interactions.length
+          ? `${interactions.length} learner ${interactions.length === 1 ? "action" : "actions"} configured.`
+          : "No learner actions configured yet."}</p>
+      </div>
+    </section> : <section className="interaction-context-empty">
+      <span aria-hidden="true">+</span>
+      <div>
+        <h3>Select a block</h3>
+        <p>Choose a text, image, question, media, callout, code, embed, or button block to author its learner actions.</p>
+      </div>
+    </section>}
 
-      <fieldset className="interaction-type-fieldset">
-        <legend>Interaction type</legend>
-        <div className="interaction-option-list">
-          {INTERACTION_OPTIONS.map((option, index) => (
-            <label className="interaction-option-card" key={option.action}>
-              <input
-                type="radio"
-                name={`${fieldName}-interaction`}
-                value={option.action}
-                defaultChecked={index === 0}
-              />
-              <span className={`interaction-type-mark interaction-type-${option.action}`} aria-hidden="true" />
-              <span>
-                <strong>{option.label}</strong>
-                <small>{option.description}</small>
-                <em>{option.destination}</em>
-              </span>
-            </label>
-          ))}
-        </div>
-      </fieldset>
+    {selectedBlock && <section className="configured-interactions" aria-labelledby="configured-interactions-title">
+      <div className="context-section-heading">
+        <h3 id="configured-interactions-title">Configured actions</h3>
+        <p>Edit labels, destinations, targets, and order in the open Block settings panel.</p>
+      </div>
+      {interactions.length ? <ol>
+        {interactions.map((interaction) => <li key={interaction.id}>
+          <span>{INTERACTION_ACTION_OPTIONS.find((option) => option.value === interaction.action)?.label ?? interaction.action}</span>
+          <small>{interaction.label || "Label required"}</small>
+        </li>)}
+      </ol> : <p className="interaction-context-guidance">Use <strong>Add interaction</strong> in Block settings. Each action becomes an explicit keyboard-accessible learner control.</p>}
+    </section>}
 
-      <section className="planned-interactions" aria-labelledby={`${fieldName}-planned-title`}>
-        <div className="context-section-heading">
-          <h3 id={`${fieldName}-planned-title`}>Next interaction set</h3>
-          <p>Useful Genially-style behaviours reserved for the versioned action registry.</p>
-        </div>
-        <ul>
-          {PLANNED_INTERACTIONS.map((label) => (
-            <li key={label}>
-              <span>{label}</span>
-              <small>Planned</small>
-            </li>
-          ))}
-        </ul>
-      </section>
-
-      <label className="interaction-accessibility-check">
-        <input type="checkbox" defaultChecked />
-        <span>
-          <strong>Include keyboard activation</strong>
-          <small>Click interactions also respond to Enter and Space.</small>
-        </span>
-      </label>
-    </form>
-  );
+    <section className="interaction-capability-list" aria-labelledby="interaction-capabilities-title">
+      <div className="context-section-heading">
+        <h3 id="interaction-capabilities-title">Available actions</h3>
+        <p>These behaviors work in Preview and the published lesson package.</p>
+      </div>
+      <ul>
+        {INTERACTION_ACTION_OPTIONS.map((option) => <li key={option.value}>
+          <span className={`interaction-type-mark interaction-type-${option.value}`} aria-hidden="true" />
+          <span><strong>{option.label}</strong><small>{option.description}</small></span>
+        </li>)}
+      </ul>
+    </section>
+  </div>;
 }
 
 function SettingsContext() {
@@ -883,9 +822,10 @@ function ContextContent({
   onOpenAi,
   theme,
   onThemeChange,
+  selectedBlock,
 }: Pick<
   AuthoringContextDrawerProps,
-  "activeTool" | "onInsertBlock" | "onInsertBlocks" | "allowedBlockKinds" | "onOpenAi" | "theme" | "onThemeChange"
+  "activeTool" | "onInsertBlock" | "onInsertBlocks" | "allowedBlockKinds" | "onOpenAi" | "theme" | "onThemeChange" | "selectedBlock"
 > & { activeTool: AuthoringTool }) {
   switch (activeTool) {
     case "blocks":
@@ -895,7 +835,7 @@ function ContextContent({
     case "assets":
       return <AssetsContext onInsertBlock={onInsertBlock} allowedBlockKinds={allowedBlockKinds} />;
     case "interactions":
-      return <InteractionsContext />;
+      return <InteractionsContext selectedBlock={selectedBlock} />;
     case "pages":
       return null;
     case "settings":
@@ -916,6 +856,7 @@ export function AuthoringContextDrawer({
   onOpenAi,
   theme,
   onThemeChange,
+  selectedBlock,
 }: AuthoringContextDrawerProps) {
   const titleId = useId();
   const descriptionId = useId();
@@ -968,6 +909,7 @@ export function AuthoringContextDrawer({
           onOpenAi={onOpenAi}
           theme={theme}
           onThemeChange={onThemeChange}
+          selectedBlock={selectedBlock}
         />
       </div>
     </aside>

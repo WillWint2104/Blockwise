@@ -10,7 +10,7 @@
     "dev": "vinext dev",
     "build": "vinext build",
     "start": "vinext start",
-    "test": "npm run build && tsx --test --test-isolation=none tests/lesson-state.test.ts tests/lesson-theme.test.ts tests/lesson-cover.test.tsx tests/lesson-section-registry.test.ts tests/lesson-sections.test.ts tests/lesson-sections-ui.test.tsx tests/section-inspectors.test.tsx tests/lesson-html-export.test.ts tests/lesson-package-export.test.ts tests/lesson-publish-readiness.test.ts tests/publish-readiness-dialog.test.tsx tests/media-blocks.test.tsx tests/button-block.test.tsx tests/question-engine.test.ts tests/question-schema.test.ts tests/question-authoring.test.ts tests/question-response.test.tsx tests/app-shell.test.mjs tests/published-contract.test.mjs",
+    "test": "npm run build && tsx --test --test-isolation=none tests/lesson-state.test.ts tests/lesson-theme.test.ts tests/lesson-cover.test.tsx tests/lesson-section-registry.test.ts tests/lesson-sections.test.ts tests/lesson-sections-ui.test.tsx tests/section-inspectors.test.tsx tests/lesson-html-export.test.ts tests/lesson-package-export.test.ts tests/lesson-publish-readiness.test.ts tests/publish-readiness-dialog.test.tsx tests/media-blocks.test.tsx tests/button-block.test.tsx tests/block-interaction-state.test.ts tests/block-interaction-editor.test.tsx tests/block-interaction-runtime.test.tsx tests/question-engine.test.ts tests/question-schema.test.ts tests/question-authoring.test.ts tests/question-response.test.tsx tests/app-shell.test.mjs tests/published-contract.test.mjs",
     "lint": "eslint . --ignore-pattern dist --ignore-pattern .next",
     "validate:published": "node scripts/validate-published.mjs",
     "db:generate": "drizzle-kit generate"

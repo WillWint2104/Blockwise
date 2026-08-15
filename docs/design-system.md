@@ -90,7 +90,20 @@ Base blocks own hierarchy, reading width, content order, interaction placement, 
 
 Themes own palette, typography personality, corner and border character, elevation, background rhythm, media treatment, emphasis treatment, and density within approved bounds. A theme may compose designed sections differently, but it must not reorder learning content, hide required information, change an answer model, or create theme-specific block markup.
 
-## Button blocks and interactions
+## Block interactions and Button blocks
+
+Every block may own an ordered set of explicit learner click actions. Authors add, label, reorder, target, and remove actions in Block settings; the Interact drawer reflects the currently selected block and its configured behavior. Actions never make the whole content card an ambiguous click target. Preview and published lessons instead render named native controls after the block content.
+
+The shared action registry supports:
+
+- `open-link`, which opens a validated credential-free HTTPS destination in a new tab;
+- `focus`, which brings the current block or another selected lesson block into reading focus;
+- `toggle-note`, which highlights or clears a selected target block; and
+- `open-modal`, which presents a selected target block in a dismissible dialog.
+
+Targets are selected from existing lesson blocks rather than entered as raw identifiers. Highlight and modal actions require a valid target; focus defaults to the source block when no target is set. Deleting a target clears every reference to it across all block kinds so the incomplete draft remains visible and repairable. Incomplete actions remain disabled and block public publishing rather than silently performing an unsafe fallback.
+
+Controls use native keyboard behavior (Enter for links; Enter and Space for buttons), preserve visible focus, expose pressed state where relevant, reveal cross-page targets before moving focus, and return focus appropriately when a dialog closes. Interaction IDs must be unique within their block. Each stored action records `id`, `trigger: "click"`, `action`, a learner-facing `label`, and either `url` for `open-link` or `targetId` when the action targets another block.
 
 `button` is a reusable block kind for an intentional learner action. Its visible `label` is required and supplies the accessible name. An optional decorative `symbol` is limited to eight characters and hidden from assistive technology. Authors choose a registered style (`primary`, `secondary`, or `text`) and alignment (`left`, `center`, or `right`); themes style those roles without changing their priority or behaviour.
 
@@ -101,9 +114,7 @@ A Button owns one primary click action:
 - `toggle-note` highlights or clears a selected target block; and
 - `open-modal` presents a selected target block in a dismissible dialog.
 
-Targets are selected from existing lesson blocks rather than entered as raw identifiers. Highlight and modal actions require a valid target; focus defaults to the Button when no target is set. Incomplete actions remain visibly disabled or generate an export warning rather than silently performing an unsafe fallback. Controls use native keyboard behaviour (Enter for links; Enter and Space for buttons), preserve visible focus, expose pressed state where relevant, and return focus appropriately when a dialog closes.
-
-In lesson JSON, a Button stores `label`, optional `symbol`, `style`, `alignment`, and the shared `interactions` array. Its supported click interaction records `id`, `trigger: "click"`, `action`, an author-facing `label`, and either `url` for `open-link` or `targetId` when the action targets another block.
+In lesson JSON, a Button stores `label`, optional `symbol`, `style`, `alignment`, and the shared `interactions` array. A Button intentionally represents only its first action as the styled primary control; additional actions belong on separate Button blocks or on the relevant content block.
 
 ## Themes
 
@@ -147,9 +158,9 @@ Theme choice may influence tone, pacing, and registered presentation selection, 
 
 ## Portable lesson export
 
-The current publishing target is one portable web package per lesson for static hosting, including GitHub Pages. Its `index.html` contains the theme, responsive lesson styles, section pagers, reviewed question checking, and supported Button interactions without requiring the Blockwise authoring application or an application server. Uploaded images are embedded within the lesson budget; validated remote images, video, and embeds retain their HTTPS sources. Referenced registered widgets are added as companion files while their chips and floating windows remain part of the learner page.
+The current publishing target is one portable web package per lesson for static hosting, including GitHub Pages. Its `index.html` contains the theme, responsive lesson styles, section pagers, reviewed question checking, and supported block interactions without requiring the Blockwise authoring application or an application server. Uploaded images are embedded within the lesson budget; validated remote images, video, and embeds retain their HTTPS sources. Referenced registered widgets are added as companion files while their chips and floating windows remain part of the learner page.
 
-Export must resolve the same section pacing, outcomes image placement, syllabus references, block order, and interaction targets as Preview. It applies a restrictive Content Security Policy derived from validated media origins. Unsafe or incomplete images and links are omitted, unusable Buttons are disabled, and author-facing warnings identify unfinished media, questions, embeds, syllabus references, or actions.
+Export must resolve the same section pacing, outcomes image placement, syllabus references, block order, interaction order, and cross-page targets as Preview. It applies a restrictive Content Security Policy derived from validated media origins. Unsafe or incomplete images and links are omitted or disabled, unusable Buttons and block actions prevent public publishing, and author-facing warnings identify unfinished media, questions, embeds, syllabus references, or actions.
 
 This is intentionally a single-lesson export. It does not provide accounts, analytics, learner data collection, cross-lesson progress, or a course hub. The Publish readiness gate must pass before its ZIP is treated as public; incomplete lessons may produce a clearly labelled draft package for private testing. Device-local recovery and JSON download remain the editing path; the exported learner files are not the source document for re-import.
 

@@ -9,13 +9,16 @@ import {
   type MouseEvent,
 } from "react";
 import { BlockMedia } from "./block-media";
+import { BlockInteractionControls } from "./block-interaction-controls";
+import { removeBlockAndClearInteractionTargets } from "./block-interaction-state";
 import { createBlockId } from "./block-registry";
 import {
   ButtonBlockView,
   getButtonClickInteraction,
-  type ButtonClickInteraction,
 } from "./button-block";
 import {
+  type AssetIntent,
+  type BlockInteraction,
   type LessonBlock,
   type LessonContentPresentation,
   type LessonContentSection,
@@ -147,38 +150,46 @@ export function findBlockPlacement(
   return null;
 }
 
-export function removeBlockAndClearButtonTargets(
-  blocks: LessonBlock[],
-  removedBlockId: string,
-): LessonBlock[] {
-  return blocks
-    .filter((block) => block.id !== removedBlockId)
-    .map((block) => {
-      if (block.kind !== "button" || !block.interactions?.some((interaction) => interaction.targetId === removedBlockId)) {
-        return block;
-      }
-      return {
-        ...block,
-        interactions: block.interactions.map((interaction) => {
-          if (interaction.targetId !== removedBlockId) return interaction;
-          const nextInteraction = { ...interaction };
-          delete nextInteraction.targetId;
-          return nextInteraction;
-        }),
-      };
-    });
+function LessonModalTargetContent({
+  target,
+  asset,
+  descriptionId,
+}: {
+  target: LessonBlock;
+  asset?: AssetIntent;
+  descriptionId: string;
+}) {
+  return <>
+    {(target.kind === "image" || target.kind === "video" || target.kind === "iframe") && <BlockMedia
+      block={target}
+      asset={asset}
+      mode="preview"
+    />}
+    <p id={descriptionId}>{target.body}</p>
+    {target.kind === "question" && target.questionType === "single-choice" && <div className="lesson-action-modal-question" role="group" aria-label="Answer options">
+      <span>Answer options</span>
+      <ul>{target.options.map((option) => <li key={option.id}>{option.label}</li>)}</ul>
+    </div>}
+    {target.kind === "question" && target.questionType === "numeric" && <p className="lesson-action-modal-question-note">Numeric response question</p>}
+    {target.kind === "code" && <pre><code>{target.source}</code></pre>}
+  </>;
 }
 
 export function LessonActionModal({
   target,
+  asset,
+  theme,
   opener,
   onClose,
 }: {
   target: LessonBlock;
+  asset?: AssetIntent;
+  theme?: LessonDocument["theme"];
   opener: HTMLElement | null;
   onClose: () => void;
 }) {
   const closeButtonRef = useRef<HTMLButtonElement>(null);
+  const dialogRef = useRef<HTMLElement>(null);
 
   useEffect(() => {
     closeButtonRef.current?.focus();
@@ -189,30 +200,52 @@ export function LessonActionModal({
         return;
       }
       if (event.key === "Tab") {
-        event.preventDefault();
-        closeButtonRef.current?.focus();
+        const focusable = Array.from(dialogRef.current?.querySelectorAll<HTMLElement>(
+          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), summary, video[controls], iframe, [tabindex]:not([tabindex="-1"])',
+        ) ?? []).filter((element) => !element.hasAttribute("hidden") && element.getAttribute("aria-hidden") !== "true");
+        if (!focusable.length) {
+          event.preventDefault();
+          closeButtonRef.current?.focus();
+          return;
+        }
+        const first = focusable[0];
+        const last = focusable[focusable.length - 1];
+        const activeElement = document.activeElement;
+        if (event.shiftKey && (activeElement === first || !dialogRef.current?.contains(activeElement))) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && (activeElement === last || !dialogRef.current?.contains(activeElement))) {
+          event.preventDefault();
+          first.focus();
+        }
       }
     };
     document.addEventListener("keydown", handleKeyDown);
     return () => {
       document.removeEventListener("keydown", handleKeyDown);
-      opener?.focus();
+      const restoreFocus = () => {
+        if (opener?.isConnected) opener.focus();
+      };
+      if (typeof requestAnimationFrame === "function") requestAnimationFrame(restoreFocus);
+      else restoreFocus();
     };
   }, [onClose, opener, target.id]);
 
   const dialogId = `lesson-action-dialog-${target.id}`;
   const titleId = `${dialogId}-title`;
-  return <div className="lesson-action-modal-backdrop" onClick={(event) => {
+  const descriptionId = `${dialogId}-description`;
+  const targetLabel = target.kind === "button" ? target.label : target.title;
+  const themeClassName = theme ? ` lesson-theme lesson-theme-${getLessonThemePresetId(theme)}` : "";
+  return <div className={`lesson-action-modal-backdrop${themeClassName}`} style={theme ? getLessonThemeStyle(theme) : undefined} onClick={(event) => {
     if (event.target === event.currentTarget) onClose();
   }}>
-    <section id={dialogId} className="lesson-action-modal" role="dialog" aria-modal="true" aria-labelledby={titleId}>
+    <section ref={dialogRef} id={dialogId} className="lesson-action-modal" role="dialog" aria-modal="true" aria-labelledby={titleId} aria-describedby={descriptionId}>
       <header className="lesson-action-modal-head">
-        <h2 id={titleId}>{target.kind === "button" ? target.label : target.title}</h2>
+        <h2 id={titleId}>{targetLabel}</h2>
         <button ref={closeButtonRef} type="button" className="lesson-action-modal-close" onClick={onClose} aria-label="Close dialog">×</button>
       </header>
       <div className="lesson-action-modal-body">
-        <p>{target.body}</p>
-        {target.kind === "code" && <pre><code>{target.source}</code></pre>}
+        <LessonModalTargetContent target={target} asset={asset} descriptionId={descriptionId} />
       </div>
     </section>
   </div>;
@@ -250,7 +283,13 @@ export function LessonCanvas(props: CanvasProps) {
   const resolvedActiveSectionId = activeSectionId && sections.some((section) => section.id === activeSectionId)
     ? activeSectionId
     : sections[0]?.id;
-  const modalTarget = modalTargetId ? blocks.find((block) => block.id === modalTargetId) : undefined;
+  const modalTarget = mode === "preview" && modalTargetId
+    ? blocks.find((block) => block.id === modalTargetId)
+    : undefined;
+  const modalTargetAsset = modalTarget && (modalTarget.kind === "image" || modalTarget.kind === "video")
+    ? assets.find((asset) => asset.id === modalTarget.assetId)
+    : undefined;
+  const availableBlockIds = new Set(blocks.map((block) => block.id));
 
   useEffect(() => {
     if (mode !== "preview" || typeof IntersectionObserver === "undefined") return;
@@ -300,7 +339,7 @@ export function LessonCanvas(props: CanvasProps) {
   };
 
   const remove = (block: LessonBlock, section: LessonBlockSection, index: number) => {
-    const nextBlocks = removeBlockAndClearButtonTargets(blocks, block.id);
+    const nextBlocks = removeBlockAndClearInteractionTargets(blocks, block.id);
     const nextSections = sections.map((candidate) => candidate.blockIds.includes(block.id)
       ? { ...candidate, blockIds: candidate.blockIds.filter((blockId) => blockId !== block.id) } as LessonSection
       : candidate);
@@ -342,9 +381,9 @@ export function LessonCanvas(props: CanvasProps) {
     requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById(targetId)?.focus()));
   };
 
-  const activateButton = (
-    block: Extract<LessonBlock, { kind: "button" }>,
-    interaction: ButtonClickInteraction,
+  const activateInteraction = (
+    block: LessonBlock,
+    interaction: BlockInteraction,
     trigger?: HTMLElement,
   ) => {
     const targetId = interaction.targetId?.trim() || block.id;
@@ -379,9 +418,9 @@ export function LessonCanvas(props: CanvasProps) {
     }
     if (interaction.action === "open-modal" && target) {
       setModalOpener(trigger ?? (document.activeElement instanceof HTMLElement ? document.activeElement : null));
-      modalTargetTitleRef.current = target.title;
+      modalTargetTitleRef.current = target.kind === "button" ? target.label : target.title;
       setModalTargetId(target.id);
-      setInteractionStatus(`Opened ${target.title}.`);
+      setInteractionStatus(`Opened ${target.kind === "button" ? target.label : target.title}.`);
     }
   };
 
@@ -401,9 +440,8 @@ export function LessonCanvas(props: CanvasProps) {
     const asset = (block.kind === "image" || block.kind === "video")
       ? assets.find((item) => item.id === block.assetId)
       : undefined;
-    const hasFocus = block.kind !== "button" && block.interactions?.some((interaction) => interaction.action === "focus");
     const isSelected = mode === "build" && selectedBlockId === block.id;
-    const noteHighlighted = highlightedTargets.has(block.id);
+    const noteHighlighted = mode === "preview" && highlightedTargets.has(block.id);
     const buttonInteraction = block.kind === "button" ? getButtonClickInteraction(block) : undefined;
     const buttonTargetId = block.kind === "button" ? buttonInteraction?.targetId?.trim() || block.id : undefined;
     const insertControl = (insertIndex: number, label: string) => mode === "build" && <button
@@ -430,7 +468,6 @@ export function LessonCanvas(props: CanvasProps) {
         aria-hidden={Boolean(activeFocus && activeFocus !== block.id) || undefined}
       >
         {isSelected && <span className="block-tag">{block.kind}</span>}
-        {mode === "preview" && hasFocus && <button type="button" className="interaction-hint" aria-pressed={activeFocus === block.id} onClick={() => setFocused((current) => current === block.id ? null : block.id)}>{activeFocus === block.id ? "Exit focus" : "Focus reading"}</button>}
         {block.kind === "callout" && <span className="callout-icon">!</span>}
         {(block.kind === "image" || block.kind === "video" || block.kind === "iframe") && <BlockMedia
           block={block}
@@ -445,13 +482,20 @@ export function LessonCanvas(props: CanvasProps) {
           mode={mode}
           focusActive={buttonInteraction?.action === "focus" && activeFocus === buttonTargetId}
           expanded={buttonInteraction?.action === "toggle-note" && Boolean(buttonTargetId && highlightedTargets.has(buttonTargetId))}
-          onActivate={(interaction, trigger) => activateButton(block, interaction, trigger)}
+          onActivate={(interaction, trigger) => activateInteraction(block, interaction, trigger)}
         /> : <div className="block-copy">
           <h3>{block.title}</h3>
           <p>{block.body}</p>
           {block.kind === "code" && <div className="code-sample"><span>{block.language} {"·"} display only</span><pre><code>{block.source}</code></pre></div>}
           {block.kind === "question" && <QuestionResponse block={block} mode={mode} />}
         </div>}
+        {mode === "preview" && block.kind !== "button" && <BlockInteractionControls
+          block={block}
+          availableBlockIds={availableBlockIds}
+          focusedBlockId={activeFocus}
+          highlightedBlockIds={highlightedTargets}
+          onActivate={(interaction, trigger) => activateInteraction(block, interaction, trigger)}
+        />}
         {isSelected && <div className="block-actions" role="group" aria-label={`Actions for ${block.title}`}>
           <button type="button" disabled={index === 0} aria-label={`Move ${block.title} up`} onClick={(event) => { event.stopPropagation(); moveBlock(section, block.id, index - 1); }}>↑</button>
           <button type="button" disabled={index === section.blockIds.length - 1} aria-label={`Move ${block.title} down`} onClick={(event) => { event.stopPropagation(); moveBlock(section, block.id, index + 1); }}>↓</button>
@@ -549,6 +593,6 @@ export function LessonCanvas(props: CanvasProps) {
       })}
     </div>
     {mode === "preview" && <LessonSectionNavigation sections={sections} activeSectionId={resolvedActiveSectionId} onNavigate={navigateSection} />}
-    {modalTarget && <LessonActionModal target={modalTarget} opener={modalOpener} onClose={closeActionModal} />}
+    {modalTarget && <LessonActionModal target={modalTarget} asset={modalTargetAsset} theme={theme} opener={modalOpener} onClose={closeActionModal} />}
   </section>;
 }

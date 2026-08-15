@@ -14,7 +14,8 @@ The first vertical slice includes:
 - a collapsible learner section navigator with location progress in Preview and exported lessons
 - scroll, chunked, and one-item pacing stored independently on outcomes, content, practice, and recap sections
 - outcome-page images with top, left, right, or background placement and per-outcome syllabus links
-- author-defined Button labels, symbols, styles, alignment, and click interactions
+- shared interaction authoring on every block for reading focus, note highlighting, secure links, and modal detail
+- author-defined Button labels, symbols, styles, alignment, and primary click actions
 - learner position progress across the current lesson
 - numeric questions with decimals, exponents, simple fractions, tolerance, and alternative accepted values
 - single-choice questions with stable options and targeted distractor feedback
@@ -45,6 +46,6 @@ GitHub Pages deploys only reviewed learner exports placed under `published/`; it
 
 The current product is a device-local authoring tool for individual lessons. Authors can download validated Blockwise JSON for continued editing and create a portable learner ZIP for static hosting, including GitHub Pages. The package keeps `index.html` together with referenced lesson tools such as the calculator. Account-backed storage and the future multi-lesson learning hub are deliberately outside this phase.
 
-[Design system and lesson composition](docs/design-system.md) defines section pacing, outcomes presentation, Button interactions, export parity, theme boundaries, and the visual review gate.
+[Design system and lesson composition](docs/design-system.md) defines section pacing, outcomes presentation, shared block interactions, export parity, theme boundaries, and the visual review gate.
 
 Next milestones include deeper mathematics equivalence and question types, richer constrained text authoring, more interaction triggers, additional probability and graphing widgets, persistent multi-lesson courses, and shared assets. Lesson schema `1.2` automatically migrates schema 1.0 and 1.1 lessons into the persisted section graph, while device-local recovery remains a draft safety net rather than account-backed storage.

@@ -9,6 +9,7 @@ import type {
   QuestionBlock,
 } from "./lesson-document";
 import { ButtonSettings } from "./button-settings-panel";
+import { BlockInteractionEditor } from "./block-interaction-editor";
 import { ImageAttachmentControl } from "./image-attachment-control";
 import { isEmbeddedImageSource } from "./image-source";
 import { applyAssetSource, normalizeOptionalHttpsUrl, type PreparedImageUpload } from "./media-authoring";
@@ -357,7 +358,6 @@ export function BlockInspector({
   onRemoveImage: () => void;
   onClose: () => void;
 }) {
-  const focusEnabled = block?.interactions?.some((interaction) => interaction.action === "focus") ?? false;
   const textWordCount = block?.kind === "text" ? countWords(block.body) : 0;
   const updateCommonField = (field: "title" | "body", value: string) => {
     if (!block) return;
@@ -386,11 +386,8 @@ export function BlockInspector({
       {block.kind === "question" && <QuestionSettings block={block} onUpdate={onUpdate} />}
 
       {block.kind !== "button" && <>
-        <div className="divider" /><span className="field-label">INTERACTIONS</span>
-        {block.interactions?.length ? block.interactions.map((interaction) => <button className="interaction-card" key={interaction.id}><span>{interaction.action === "focus" ? "F" : "L"}</span><div><strong>On {interaction.trigger}</strong><small>{interaction.label}</small></div><i>&gt;</i></button>) : <div className="empty-interactions"><strong>No interaction yet</strong><small>Add a registered action without changing the block content.</small></div>}
-        <button className="secondary-button">+ Add interaction</button>
         <div className="divider" />
-        <label className="switch-row"><span><strong>Reading focus</strong><small>Dim surrounding content in learner preview</small></span><input type="checkbox" checked={focusEnabled} readOnly /></label>
+        <BlockInteractionEditor block={block} availableBlocks={availableBlocks} onUpdate={onUpdate} />
       </>}
     </div>}
   </aside>;

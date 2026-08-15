@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import test from "node:test";
 
 async function render() {
@@ -50,4 +51,12 @@ test("server-renders registered media, assessment, and widget surfaces", async (
   assert.match(html, /Video placeholder/);
   assert.match(html, /Quick check/);
   assert.match(html, /Calculator/);
+});
+
+test("the authoring widget tray clears the visible block inspector", async () => {
+  const css = await readFile(new URL("../app/authoring-context.css", import.meta.url), "utf8");
+
+  assert.match(css, /\.app-shell:has\(\.workspace\.build\.settings-visible\) \.widget-chip-tray\{right:316px\}/);
+  assert.match(css, /@media\(max-width:1200px\) and \(min-width:851px\)\{\.app-shell:has\(\.workspace\.build\.settings-visible\) \.widget-chip-tray\{right:286px\}\}/);
+  assert.match(css, /\.widget-chip-tray,\.app-shell:has\(\.workspace\.build\.settings-visible\) \.widget-chip-tray\{right:12px;bottom:12px\}/);
 });
