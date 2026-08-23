@@ -3,6 +3,7 @@ import { Buffer } from "node:buffer";
 import test from "node:test";
 import { renderToStaticMarkup } from "react-dom/server";
 import { BlockMedia } from "../app/block-media";
+import { BlockInspector } from "../app/block-settings-panel";
 import { ImageAttachmentControl } from "../app/image-attachment-control";
 import {
   MAX_IMAGE_UPLOAD_BYTES,
@@ -127,6 +128,34 @@ test("renders authored image, video transcript, and sandboxed iframe content", (
   const imageHtml = renderToStaticMarkup(<BlockMedia block={imageBlock} asset={imageAsset} mode="preview" />);
   assert.match(imageHtml, /<img/);
   assert.match(imageHtml, /alt="A line graph with a rise of six and run of three\."/);
+
+  const removedInlineMediaProps = {
+    selected: true,
+    onAttachImage: () => undefined,
+    onRemoveImage: () => undefined,
+  };
+  const buildImageHtml = renderToStaticMarkup(<BlockMedia
+    block={imageBlock}
+    asset={imageAsset}
+    mode="build"
+    {...removedInlineMediaProps}
+  />);
+  assert.match(buildImageHtml, /<img/);
+  assert.doesNotMatch(buildImageHtml, /image-attachment-control|data-image-drop-target|type="file"|Replace image|Choose image/);
+
+  const imageInspectorHtml = renderToStaticMarkup(<BlockInspector
+    block={imageBlock}
+    asset={imageAsset}
+    onUpdate={() => undefined}
+    onUpdateAsset={() => undefined}
+    onAttachImage={() => undefined}
+    onRemoveImage={() => undefined}
+    onClose={() => undefined}
+  />);
+  assert.match(imageInspectorHtml, /data-image-drop-target="true"/);
+  assert.match(imageInspectorHtml, /type="file"/);
+  assert.match(imageInspectorHtml, />Replace image<\/button>/);
+  assert.match(imageInspectorHtml, />Remove<\/button>/);
 
   const videoHtml = renderToStaticMarkup(<BlockMedia block={videoBlock} asset={videoAsset} mode="preview" />);
   assert.match(videoHtml, /<video/);

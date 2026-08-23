@@ -3,7 +3,6 @@
 /* eslint-disable @next/next/no-img-element -- authored images may be embedded data URLs and must remain portable. */
 
 import type { MouseEvent } from "react";
-import { ImageAttachmentControl } from "./image-attachment-control";
 import { normalizeOptionalImageSource } from "./image-source";
 import {
   HERO_COVER_FOCAL_POSITIONS,
@@ -17,7 +16,7 @@ import {
   type LessonTransitionSection,
   type SectionPagingMode,
 } from "./lesson-document";
-import { normalizeOptionalHttpsUrl, type PreparedImageUpload } from "./media-authoring";
+import { normalizeOptionalHttpsUrl } from "./media-authoring";
 
 type SectionMode = "build" | "preview";
 
@@ -85,8 +84,6 @@ export function LessonTitleSectionPage({
   sectionDomId,
   headingId,
   onSelect,
-  onAttachImage,
-  onRemoveImage,
 }: {
   section: LessonTitleSection;
   lessonTitle: string;
@@ -96,8 +93,6 @@ export function LessonTitleSectionPage({
   sectionDomId: string;
   headingId: string;
   onSelect: () => void;
-  onAttachImage?: (upload: PreparedImageUpload) => void | string | Promise<void | string>;
-  onRemoveImage?: () => void;
 }) {
   const cover = safeCover(section);
   const treatment = resolveLessonHeroPresentation(section.presentation, cover);
@@ -124,15 +119,6 @@ export function LessonTitleSectionPage({
       <h1 id={headingId} tabIndex={-1}>{section.title.trim() || lessonTitle}</h1>
       {firstOutcome && <p className="lesson-hero-lede">By the end of this lesson, you&apos;ll be able to {firstOutcome.charAt(0).toLowerCase()}{firstOutcome.slice(1)}</p>}
     </div>
-    {isBuild && selected && onAttachImage && <ImageAttachmentControl
-      compact
-      label="Add a cover image"
-      description="Drop a PNG, JPEG or WebP here, or choose a file."
-      currentSource={cover?.url}
-      currentFileName={cover?.fileName}
-      onAttach={onAttachImage}
-      onRemove={cover ? onRemoveImage : undefined}
-    />}
     <dl className="lesson-hero-meta" aria-label="Lesson details">
       <div><dt>Learning time</dt><dd>{brief.durationMinutes} minutes</dd></div>
       <div><dt>Your direction</dt><dd>{brief.outcomes.length} {outcomeLabel}</dd></div>

@@ -1,5 +1,4 @@
 /* eslint-disable @next/next/no-img-element -- Authored lesson media must stay portable for standalone HTML export. */
-import { ImageAttachmentControl } from "./image-attachment-control";
 import { normalizeOptionalImageSource } from "./image-source";
 import type {
   AssetIntent,
@@ -7,7 +6,7 @@ import type {
   ImageBlock,
   VideoBlock,
 } from "./lesson-document";
-import { normalizeOptionalHttpsUrl, type PreparedImageUpload } from "./media-authoring";
+import { normalizeOptionalHttpsUrl } from "./media-authoring";
 
 type MediaBlock = ImageBlock | VideoBlock | IframeBlock;
 
@@ -15,9 +14,6 @@ type BlockMediaProps = {
   block: MediaBlock;
   asset?: AssetIntent;
   mode: "build" | "preview";
-  selected?: boolean;
-  onAttachImage?: (upload: PreparedImageUpload) => void | string | Promise<void | string>;
-  onRemoveImage?: () => void;
 };
 
 function safeHttpsUrl(value?: string) {
@@ -33,31 +29,13 @@ function safeImageSource(value?: string) {
 function ImageContent({
   asset,
   mode,
-  selected,
-  onAttachImage,
-  onRemoveImage,
 }: {
   asset?: AssetIntent;
   mode: BlockMediaProps["mode"];
-  selected?: boolean;
-  onAttachImage?: BlockMediaProps["onAttachImage"];
-  onRemoveImage?: BlockMediaProps["onRemoveImage"];
 }) {
   const source = safeImageSource(asset?.url);
   const alternativeText = asset?.altTextDraft?.trim();
   const canDisplayImage = asset?.status === "ready" && Boolean(source) && (mode === "build" || Boolean(alternativeText));
-  const attachmentControl = mode === "build" && selected && onAttachImage
-    ? <ImageAttachmentControl
-        compact
-        label="Add an image"
-        description="Drop a PNG, JPEG or WebP here, or choose a file."
-        currentSource={source}
-        currentFileName={asset?.fileName}
-        onAttach={onAttachImage}
-        onRemove={source ? onRemoveImage : undefined}
-      />
-    : null;
-
   if (!canDisplayImage || !source) {
     return <div className="image-authoring-surface">
       <div className="media-placeholder image-placeholder">
@@ -66,7 +44,6 @@ function ImageContent({
         <small>{asset?.purpose ?? "Asset intent required"}</small>
         <em>{asset?.aspectRatio ?? "16:9"} · {!source ? "Add an image" : "Add alternative text"}</em>
       </div>
-      {attachmentControl}
     </div>;
   }
 
@@ -81,7 +58,6 @@ function ImageContent({
       />
       {mode === "build" && <span className={`media-source-status${alternativeText ? "" : " needs-alt-text"}`}>{alternativeText ? (asset.fileName ? `Uploaded · ${asset.fileName}` : `Hosted image · ${asset.aspectRatio}`) : "Image attached · Add alternative text"}</span>}
     </figure>
-    {attachmentControl}
   </div>;
 }
 function VideoContent({
@@ -170,8 +146,8 @@ function IframeContent({
   </div>;
 }
 
-export function BlockMedia({ block, asset, mode, selected, onAttachImage, onRemoveImage }: BlockMediaProps) {
-  if (block.kind === "image") return <ImageContent asset={asset} mode={mode} selected={selected} onAttachImage={onAttachImage} onRemoveImage={onRemoveImage} />;
+export function BlockMedia({ block, asset, mode }: BlockMediaProps) {
+  if (block.kind === "image") return <ImageContent asset={asset} mode={mode} />;
   if (block.kind === "video") return <VideoContent block={block} asset={asset} mode={mode} />;
   return <IframeContent block={block} mode={mode} />;
 }

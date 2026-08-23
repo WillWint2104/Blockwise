@@ -590,21 +590,6 @@ export function EditorWorkspace() {
     return error;
   };
 
-  const removeHeroImage = () => {
-    commitLesson((current) => {
-      const section = titleSection(current);
-      if (!section?.presentation.cover) return current;
-      const presentation = { ...section.presentation };
-      delete presentation.cover;
-      return {
-        ...current,
-        sections: current.sections.map((candidate) => candidate.id === section.id
-          ? { ...section, presentation }
-          : candidate),
-      };
-    }, "section:title:cover");
-  };
-
   const attachOutcomesImage = (upload: PreparedImageUpload): void | string => {
     let error: string | undefined;
     commitLesson((current) => {
@@ -810,10 +795,6 @@ export function EditorWorkspace() {
         selectedSectionId={selectedSection?.id}
         settingsOpen={settingsOpen}
         onSelectSection={selectSection}
-        onAttachHeroImage={attachHeroImage}
-        onRemoveHeroImage={removeHeroImage}
-        onAttachSelectedImage={attachSelectedImage}
-        onRemoveSelectedImage={removeSelectedImage}
         onSelectBlock={selectBlock}
         onSetDocument={commitLesson}
         onOpenOutline={() => setActiveTool("pages")}

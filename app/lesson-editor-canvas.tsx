@@ -40,7 +40,6 @@ import {
 } from "./lesson-section-renderers";
 import { LessonSectionNavigation } from "./lesson-section-navigation";
 import { getLessonThemePresetId, getLessonThemeStyle } from "./lesson-themes";
-import type { PreparedImageUpload } from "./media-authoring";
 import { QuestionResponse } from "./question-response";
 
 export type BlockInsertionLocation = BlockInsertionBoundary;
@@ -66,10 +65,6 @@ type CanvasProps = {
   selectedSectionId?: string;
   settingsOpen: boolean;
   onSelectSection: (sectionId: string) => void;
-  onAttachHeroImage?: (upload: PreparedImageUpload) => void | string | Promise<void | string>;
-  onRemoveHeroImage?: () => void;
-  onAttachSelectedImage?: (upload: PreparedImageUpload) => void | string | Promise<void | string>;
-  onRemoveSelectedImage?: () => void;
   onSelectBlock: (id: string) => void;
   onSetDocument: (update: LessonDocumentUpdate, group?: string) => LessonDocument | void;
   onOpenOutline: () => void;
@@ -261,10 +256,6 @@ export function LessonCanvas(props: CanvasProps) {
     selectedSectionId,
     settingsOpen,
     onSelectSection,
-    onAttachHeroImage,
-    onRemoveHeroImage,
-    onAttachSelectedImage,
-    onRemoveSelectedImage,
     onSelectBlock,
     onSetDocument,
     onOpenOutline,
@@ -555,9 +546,6 @@ export function LessonCanvas(props: CanvasProps) {
           block={block}
           asset={asset}
           mode={mode}
-          selected={isSelected}
-          onAttachImage={isSelected ? onAttachSelectedImage : undefined}
-          onRemoveImage={isSelected ? onRemoveSelectedImage : undefined}
         />}
         {block.kind === "button" ? <ButtonBlockView
           block={block}
@@ -668,7 +656,7 @@ export function LessonCanvas(props: CanvasProps) {
       {sections.map((section) => {
         const selected = mode === "build" && selectedSectionId === section.id;
         const { sectionDomId, headingId } = getLessonSectionDomIds(section.id);
-        if (section.type === "title") return <LessonTitleSectionPage key={section.id} section={section} lessonTitle={lessonDocument.title} brief={brief} mode={mode} selected={selected} sectionDomId={sectionDomId} headingId={headingId} onSelect={() => onSelectSection(section.id)} onAttachImage={onAttachHeroImage} onRemoveImage={onRemoveHeroImage} />;
+        if (section.type === "title") return <LessonTitleSectionPage key={section.id} section={section} lessonTitle={lessonDocument.title} brief={brief} mode={mode} selected={selected} sectionDomId={sectionDomId} headingId={headingId} onSelect={() => onSelectSection(section.id)} />;
         if (section.type === "outcomes") return <LessonOutcomesSectionPage key={section.id} section={section} brief={brief} mode={mode} selected={selected} sectionDomId={sectionDomId} headingId={headingId} activePage={sectionPages[section.id] ?? 0} onPageChange={(page) => { if (focused) setInteractionStatus("Reading focus cleared for page navigation."); setFocused(null); setActiveSectionId(section.id); setSectionPage(section.id, page); }} onSelect={() => onSelectSection(section.id)} />;
         if (section.type === "transition" || section.type === "completion") return <LessonDesignedSectionPage key={section.id} section={section} mode={mode} selected={selected} sectionDomId={sectionDomId} headingId={headingId} onSelect={() => onSelectSection(section.id)} />;
         return renderBlockSection(section);

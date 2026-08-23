@@ -94,6 +94,10 @@ function renderLessonCanvas(
   mode: "build" | "preview",
   selectedSectionId?: string,
 ) {
+  const removedInlineMediaProps = {
+    onAttachHeroImage: () => undefined,
+    onRemoveHeroImage: () => undefined,
+  };
   return renderToStaticMarkup(<LessonCanvas
     document={document}
     mode={mode}
@@ -105,6 +109,7 @@ function renderLessonCanvas(
     onOpenOutline={() => undefined}
     onOpenSettings={() => undefined}
     onOpenBlockLibrary={() => undefined}
+    {...removedInlineMediaProps}
   />);
 }
 
@@ -378,6 +383,24 @@ test("lesson title selection affordance exists only in Build mode", () => {
   const previewHtml = renderLessonCanvas(starterLessonDocument, "preview", titleSection.id);
   assert.doesNotMatch(previewHtml, />Title settings<\/button>/);
   assert.doesNotMatch(previewHtml, /data-section-selected=/);
+});
+
+test("the selected title canvas stays unobstructed while the inspector owns cover replacement", () => {
+  const document = lessonWithHero(SAFE_HERO_COVER, STRONG_HERO_PRESENTATION);
+  const titleSection = getTitleSection(document);
+  const canvasHtml = renderLessonCanvas(document, "build", titleSection.id);
+  assert.doesNotMatch(canvasHtml, /image-attachment-control|data-image-drop-target|type="file"|Replace image|Choose image/);
+
+  const inspectorHtml = renderToStaticMarkup(<TitlePageInspector
+    section={titleSection}
+    onSectionChange={() => undefined}
+    onAttachImage={() => undefined}
+    onClose={() => undefined}
+  />);
+  assert.match(inspectorHtml, /image-attachment-control/);
+  assert.match(inspectorHtml, /data-image-drop-target="true"/);
+  assert.match(inspectorHtml, /type="file"/);
+  assert.match(inspectorHtml, />Replace image<\/button>/);
 });
 
 test("the title-page inspector exposes exact image and presentation controls", () => {
