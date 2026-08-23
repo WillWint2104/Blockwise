@@ -4,6 +4,7 @@ import {
   useEffect,
   useId,
   useMemo,
+  useRef,
   useState,
   type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
@@ -35,11 +36,18 @@ export type AuthoringTool =
   | "pages"
   | "settings";
 
+export interface BlockInsertionDestination {
+  sectionId: string;
+  sectionTitle: string;
+  positionLabel: string;
+}
+
 export interface AuthoringContextDrawerProps {
   activeTool: AuthoringTool | null;
   onClose: () => void;
   onInsertBlock: (kind: BlockKind) => void;
-  onInsertBlocks?: (kinds: readonly BlockKind[]) => void;
+  onInsertBlocks: (kinds: readonly BlockKind[]) => void;
+  insertionDestination?: BlockInsertionDestination;
   allowedBlockKinds?: readonly BlockKind[];
   onOpenAi: () => void;
   theme: LessonTheme;
@@ -258,11 +266,12 @@ function EmptyLibraryResult({ children }: { children: ReactNode }) {
 function BlocksContext({
   onInsertBlock,
   onInsertBlocks,
+  insertionDestination,
   allowedBlockKinds,
   onOpenAi,
 }: Pick<
   AuthoringContextDrawerProps,
-  "onInsertBlock" | "onInsertBlocks" | "allowedBlockKinds" | "onOpenAi"
+  "onInsertBlock" | "onInsertBlocks" | "insertionDestination" | "allowedBlockKinds" | "onOpenAi"
 >) {
   const [activeTab, setActiveTab] = useState<LibraryTab>("blocks");
   const [query, setQuery] = useState("");
@@ -330,6 +339,21 @@ function BlocksContext({
 
   return (
     <div className="blocks-context">
+      {insertionDestination && (
+        <section
+          className="block-insertion-destination"
+          aria-label="Block insertion destination"
+          data-section-id={insertionDestination.sectionId}
+        >
+          <span className="block-insertion-destination-mark" aria-hidden="true">+</span>
+          <span className="block-insertion-destination-copy">
+            <small>Adding to</small>
+            <strong>{insertionDestination.sectionTitle}</strong>
+            <span>{insertionDestination.positionLabel}</span>
+          </span>
+        </section>
+      )}
+
       <button className="authoring-ai-action" type="button" onClick={onOpenAi}>
         <span className="authoring-ai-mark" aria-hidden="true">
           AI
@@ -347,6 +371,7 @@ function BlocksContext({
           <input
             id={`${idPrefix}-search`}
             type="search"
+            data-authoring-initial-focus="true"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Search blocks and patterns"
@@ -444,10 +469,8 @@ function BlocksContext({
                 </div>
                 <button
                   type="button"
-                  onClick={() => {
-                    if (onInsertBlocks) onInsertBlocks(pattern.kinds);
-                    else pattern.kinds.forEach(onInsertBlock);
-                  }}
+                  aria-label={`Insert ${pattern.label} pattern (${pattern.kinds.length} blocks)`}
+                  onClick={() => onInsertBlocks(pattern.kinds)}
                 >
                   Insert pattern
                 </button>
@@ -470,16 +493,10 @@ function BlocksContext({
             </div>
             <h3>No saved blocks yet</h3>
             <p>
-              Configured blocks you save for reuse will appear here for you and your
-              organisation.
+              Reusable block saving is not available in this build. When it is ready,
+              reviewed blocks will appear here for you and your organisation.
             </p>
-            <button
-              type="button"
-              disabled={Boolean(allowedKinds && !allowedKinds.has("callout"))}
-              onClick={() => onInsertBlock("callout")}
-            >
-              Start with a reusable callout
-            </button>
+            <span className="saved-blocks-coming-soon">Coming soon</span>
           </div>
         )}
       </div>
@@ -818,6 +835,7 @@ function ContextContent({
   activeTool,
   onInsertBlock,
   onInsertBlocks,
+  insertionDestination,
   allowedBlockKinds,
   onOpenAi,
   theme,
@@ -825,11 +843,11 @@ function ContextContent({
   selectedBlock,
 }: Pick<
   AuthoringContextDrawerProps,
-  "activeTool" | "onInsertBlock" | "onInsertBlocks" | "allowedBlockKinds" | "onOpenAi" | "theme" | "onThemeChange" | "selectedBlock"
+  "activeTool" | "onInsertBlock" | "onInsertBlocks" | "insertionDestination" | "allowedBlockKinds" | "onOpenAi" | "theme" | "onThemeChange" | "selectedBlock"
 > & { activeTool: AuthoringTool }) {
   switch (activeTool) {
     case "blocks":
-      return <BlocksContext onInsertBlock={onInsertBlock} onInsertBlocks={onInsertBlocks} allowedBlockKinds={allowedBlockKinds} onOpenAi={onOpenAi} />;
+      return <BlocksContext onInsertBlock={onInsertBlock} onInsertBlocks={onInsertBlocks} insertionDestination={insertionDestination} allowedBlockKinds={allowedBlockKinds} onOpenAi={onOpenAi} />;
     case "design":
       return <DesignContext theme={theme} onThemeChange={onThemeChange} />;
     case "assets":
@@ -852,6 +870,7 @@ export function AuthoringContextDrawer({
   onClose,
   onInsertBlock,
   onInsertBlocks,
+  insertionDestination,
   allowedBlockKinds,
   onOpenAi,
   theme,
@@ -860,9 +879,63 @@ export function AuthoringContextDrawer({
 }: AuthoringContextDrawerProps) {
   const titleId = useId();
   const descriptionId = useId();
+  const drawerRef = useRef<HTMLElement>(null);
+  const invokerRef = useRef<HTMLElement | null>(null);
+  const drawerOpenRef = useRef(false);
 
   useEffect(() => {
-    if (activeTool === null) return;
+    if (activeTool === null || activeTool === "pages") {
+      if (!drawerOpenRef.current) return;
+
+      drawerOpenRef.current = false;
+      const invoker = invokerRef.current;
+      invokerRef.current = null;
+      const activeElement = document.activeElement;
+      const focusAlreadyOutside = activeElement instanceof HTMLElement
+        && activeElement !== document.body
+        && activeElement !== document.documentElement
+        && !drawerRef.current?.contains(activeElement);
+      if (!focusAlreadyOutside && invoker?.isConnected) invoker.focus({ preventScroll: true });
+      return;
+    }
+
+    const drawer = drawerRef.current;
+    const activeElement = document.activeElement;
+    const externalInvoker =
+      activeElement instanceof HTMLElement &&
+      activeElement !== document.body &&
+      activeElement !== document.documentElement &&
+      !drawer?.contains(activeElement)
+        ? activeElement
+        : null;
+    if (!drawerOpenRef.current) {
+      invokerRef.current = externalInvoker;
+      drawerOpenRef.current = true;
+    } else if (externalInvoker) {
+      invokerRef.current = externalInvoker;
+    }
+
+    drawer
+      ?.querySelector<HTMLElement>("[data-authoring-initial-focus='true']")
+      ?.focus({ preventScroll: true });
+  }, [activeTool]);
+
+  useEffect(() => () => {
+    if (!drawerOpenRef.current) return;
+
+    drawerOpenRef.current = false;
+    const invoker = invokerRef.current;
+    invokerRef.current = null;
+    const activeElement = document.activeElement;
+    const focusAlreadyOutside = activeElement instanceof HTMLElement
+      && activeElement !== document.body
+      && activeElement !== document.documentElement
+      && !drawerRef.current?.contains(activeElement);
+    if (!focusAlreadyOutside && invoker?.isConnected) invoker.focus({ preventScroll: true });
+  }, []);
+
+  useEffect(() => {
+    if (activeTool === null || activeTool === "pages") return;
 
     const closeOnEscape = (event: KeyboardEvent) => {
       if (event.key !== "Escape" || event.defaultPrevented) return;
@@ -880,6 +953,7 @@ export function AuthoringContextDrawer({
 
   return (
     <aside
+      ref={drawerRef}
       className={`authoring-context-drawer authoring-context-${activeTool}`}
       data-active-tool={activeTool}
       aria-labelledby={titleId}
@@ -894,6 +968,9 @@ export function AuthoringContextDrawer({
         <button
           className="authoring-context-close"
           type="button"
+          data-authoring-initial-focus={
+            activeTool === "blocks" || activeTool === "pages" ? undefined : "true"
+          }
           onClick={onClose}
           aria-label={`Close ${copy.title.toLocaleLowerCase()} drawer`}
         >
@@ -905,6 +982,7 @@ export function AuthoringContextDrawer({
           activeTool={activeTool}
           onInsertBlock={onInsertBlock}
           onInsertBlocks={onInsertBlocks}
+          insertionDestination={insertionDestination}
           allowedBlockKinds={allowedBlockKinds}
           onOpenAi={onOpenAi}
           theme={theme}

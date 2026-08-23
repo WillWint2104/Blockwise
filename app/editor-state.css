@@ -346,6 +346,42 @@
   font-size: 12px;
 }
 
+.block-placement-control {
+  margin: 0 0 18px;
+  padding: 12px;
+  border: 1px solid #d5e2dc;
+  border-radius: 9px;
+  background: #f6faf8;
+}
+
+.block-placement-control label {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  color: #56655d;
+  font-size: 9px;
+  font-weight: 850;
+}
+
+.block-placement-control select:focus-visible {
+  border-color: var(--green);
+  outline: 3px solid color-mix(in srgb, var(--green) 24%, transparent);
+  outline-offset: 2px;
+}
+
+.block-placement-control select:disabled {
+  cursor: default;
+  opacity: .68;
+}
+
+.block-placement-control > small {
+  display: block;
+  margin-top: 7px;
+  color: #77847e;
+  font-size: 8px;
+  line-height: 1.45;
+}
+
 .button-settings {
   margin: 4px 0 18px;
   padding: 14px;

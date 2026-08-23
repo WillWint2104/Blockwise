@@ -20,10 +20,16 @@ import {
 } from "../app/lesson-history";
 import {
   lessonDownloadName,
+  LESSON_DRAFT_STORAGE_KEY,
   parseLessonDraft,
   parseLessonJson,
   serializeLessonDraft,
 } from "../app/lesson-draft-storage";
+import {
+  LESSON_DRAFT_QUARANTINE_STORAGE_KEY,
+  persistLessonDraftIfAllowed,
+  quarantineInvalidLessonDraft,
+} from "../app/use-lesson-draft";
 import {
   evaluateNumericResponse,
   parseNumericResponse,
@@ -70,6 +76,50 @@ test("coalesces nearby field edits into one undo step", () => {
   assert.equal(history.present.title, secondEdit.title);
 });
 
+test("queued functional commits compose against reducer-order state and coalesce into one undo step", () => {
+  const original = copyLesson();
+  let history = createLessonHistory(original);
+
+  history = lessonHistoryReducer(history, {
+    type: "commit",
+    document: (current) => ({ ...current, title: "Gradient" }),
+    group: "lesson:combined-edit",
+    at: 100,
+  });
+  history = lessonHistoryReducer(history, {
+    type: "commit",
+    document: (current) => ({
+      ...current,
+      brief: { ...current.brief, audience: "Year 9 mathematics students" },
+    }),
+    group: "lesson:combined-edit",
+    at: 500,
+  });
+
+  assert.equal(history.present.title, "Gradient");
+  assert.equal(history.present.brief.audience, "Year 9 mathematics students");
+  assert.equal(history.past.length, 1);
+  assert.deepEqual(history.past[0], original);
+  assert.deepEqual(original, copyLesson(), "functional commits leave the original document untouched");
+
+  history = lessonHistoryReducer(history, { type: "undo" });
+  assert.deepEqual(history.present, original);
+  history = lessonHistoryReducer(history, { type: "redo" });
+  assert.equal(history.present.title, "Gradient");
+  assert.equal(history.present.brief.audience, "Year 9 mathematics students");
+});
+
+test("a functional no-op commit preserves history identity", () => {
+  const history = createLessonHistory(copyLesson());
+  const unchanged = lessonHistoryReducer(history, {
+    type: "commit",
+    document: (current) => current,
+    at: 100,
+  });
+
+  assert.equal(unchanged, history);
+});
+
 test("a new edit after undo clears the redo branch", () => {
   const original = copyLesson();
   let history = createLessonHistory(original);
@@ -103,6 +153,67 @@ test("round-trips validated lesson files and local recovery envelopes", () => {
     assert.equal(recovered.savedAt, savedAt);
   }
   assert.equal(lessonDownloadName(lesson), "gradient-and-change.blockwise.json");
+});
+
+test("quarantines the exact invalid local draft before clearing the active recovery key", () => {
+  const invalidRaw = "{\"envelopeVersion\":1,\"document\":\"unfinished recovery\"}";
+  const entries = new Map<string, string>([[LESSON_DRAFT_STORAGE_KEY, invalidRaw]]);
+  const storage = {
+    getItem: (key: string) => entries.get(key) ?? null,
+    setItem: (key: string, value: string) => { entries.set(key, value); },
+    removeItem: (key: string) => { entries.delete(key); },
+  };
+
+  assert.equal(quarantineInvalidLessonDraft(storage, invalidRaw), true);
+  assert.equal(entries.get(LESSON_DRAFT_QUARANTINE_STORAGE_KEY), invalidRaw);
+  assert.equal(entries.has(LESSON_DRAFT_STORAGE_KEY), false);
+});
+
+test("retains an invalid active draft and blocks persistence when quarantine storage fails", () => {
+  const invalidRaw = "invalid recovery bytes that must not be replaced";
+  const entries = new Map<string, string>([[LESSON_DRAFT_STORAGE_KEY, invalidRaw]]);
+  let activeKeyRemoved = false;
+  const storage = {
+    getItem: (key: string) => entries.get(key) ?? null,
+    setItem: (key: string, value: string) => {
+      if (key === LESSON_DRAFT_QUARANTINE_STORAGE_KEY) throw new Error("quota exceeded");
+      entries.set(key, value);
+    },
+    removeItem: (key: string) => {
+      if (key === LESSON_DRAFT_STORAGE_KEY) activeKeyRemoved = true;
+      entries.delete(key);
+    },
+  };
+
+  assert.equal(quarantineInvalidLessonDraft(storage, invalidRaw), false);
+  assert.equal(activeKeyRemoved, false);
+  assert.equal(entries.get(LESSON_DRAFT_STORAGE_KEY), invalidRaw);
+
+  const persistedAt = persistLessonDraftIfAllowed(
+    storage,
+    { ...copyLesson(), title: "Safe starter must not overwrite recovery" },
+    true,
+    "2026-08-23T00:00:00.000Z",
+  );
+  assert.equal(persistedAt, null);
+  assert.equal(entries.get(LESSON_DRAFT_STORAGE_KEY), invalidRaw);
+});
+
+test("an allowed persistence replaces the active key after an explicit edit", () => {
+  const entries = new Map<string, string>([[LESSON_DRAFT_STORAGE_KEY, "invalid recovery"]]);
+  const storage = {
+    setItem: (key: string, value: string) => { entries.set(key, value); },
+  };
+  const edited = { ...copyLesson(), title: "Explicitly edited lesson" };
+  const savedAt = "2026-08-23T01:02:03.000Z";
+
+  assert.equal(persistLessonDraftIfAllowed(storage, edited, false, savedAt), savedAt);
+  const recovered = parseLessonDraft(entries.get(LESSON_DRAFT_STORAGE_KEY) ?? "");
+  assert.equal(recovered.ok, true);
+  if (recovered.ok) {
+    assert.equal(recovered.document.title, edited.title);
+    assert.equal(recovered.savedAt, savedAt);
+  }
 });
 
 test("rejects malformed or structurally invalid lesson files", () => {

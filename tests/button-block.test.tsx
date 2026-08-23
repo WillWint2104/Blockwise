@@ -45,6 +45,7 @@ test("shows the Button in the block library with a representative control previe
     activeTool="blocks"
     onClose={() => undefined}
     onInsertBlock={() => undefined}
+    onInsertBlocks={() => undefined}
     onOpenAi={() => undefined}
     theme={starterLessonDocument.theme}
     onThemeChange={() => undefined}

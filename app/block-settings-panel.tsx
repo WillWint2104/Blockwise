@@ -427,26 +427,42 @@ function QuestionSettings({
   </section>;
 }
 
-export function BlockInspector({
-  block,
-  availableBlocks,
-  asset,
-  onUpdate,
-  onUpdateAsset,
-  onAttachImage,
-  onRemoveImage,
-  onClose,
-}: {
+export interface BlockPlacementOption {
+  sectionId: string;
+  label: string;
+}
+
+export interface BlockInspectorProps {
   block?: LessonBlock;
   availableBlocks?: readonly LessonBlock[];
   asset?: AssetIntent;
+  currentSectionId?: string;
+  compatibleSectionOptions?: readonly BlockPlacementOption[];
+  onMove?: (sectionId: string) => void;
   onUpdate: (block: LessonBlock, historyGroup?: string) => void;
   onUpdateAsset: (asset: AssetIntent, historyGroup?: string) => void;
   onAttachImage: (upload: PreparedImageUpload) => void | string | Promise<void | string>;
   onRemoveImage: () => void;
   onClose: () => void;
-}) {
+}
+
+export function BlockInspector({
+  block,
+  availableBlocks,
+  asset,
+  currentSectionId,
+  compatibleSectionOptions,
+  onMove,
+  onUpdate,
+  onUpdateAsset,
+  onAttachImage,
+  onRemoveImage,
+  onClose,
+}: BlockInspectorProps) {
   const textWordCount = block?.kind === "text" ? countWords(block.body) : 0;
+  const placementOptions = compatibleSectionOptions ?? [];
+  const showPlacement = Boolean(block && currentSectionId && onMove && placementOptions.length > 0);
+  const hasAlternativePlacement = placementOptions.some((option) => option.sectionId !== currentSectionId);
   const updateCommonField = (field: "title" | "body", value: string) => {
     if (!block) return;
     const updated = block.kind === "question"
@@ -459,6 +475,23 @@ export function BlockInspector({
     <div className="panel-head"><div><span className="eyebrow">BLOCK SETTINGS</span><strong>{block?.kind ?? "Select a block"}</strong></div><button onClick={onClose} aria-label="Close block settings">x</button></div>
     {block && <div className="panel-body">
       <div className="block-contract-meta"><span>v{block.version}</span><strong>{block.variant}</strong>{block.locked && <em>Locked</em>}</div>
+      {showPlacement && <section className="block-placement-control" aria-label="Block page placement">
+        <label>
+          <span>Page placement</span>
+          <select
+            value={currentSectionId}
+            disabled={!hasAlternativePlacement}
+            onChange={(event) => {
+              if (event.target.value !== currentSectionId) onMove?.(event.target.value);
+            }}
+          >
+            {placementOptions.map((option) => <option value={option.sectionId} key={option.sectionId}>{option.label}</option>)}
+          </select>
+        </label>
+        <small>{hasAlternativePlacement
+          ? "Choose another compatible page to move this block to its end."
+          : "This is the only page that accepts this block type."}</small>
+      </section>}
       {block.kind === "button" ? <ButtonSettings block={block} availableBlocks={availableBlocks} onUpdate={onUpdate} /> : <>
         <label>Heading<input value={block.title} onChange={(event) => updateCommonField("title", event.target.value)} /></label>
         <label>{block.kind === "question" ? "Question" : "Content"}<textarea rows={6} value={block.body} onChange={(event) => updateCommonField("body", event.target.value)} /></label>

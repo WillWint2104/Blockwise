@@ -10,12 +10,17 @@ import {
 } from "react";
 import { BlockMedia } from "./block-media";
 import { BlockInteractionControls } from "./block-interaction-controls";
-import { removeBlockAndClearInteractionTargets } from "./block-interaction-state";
 import { createBlockId } from "./block-registry";
 import {
   ButtonBlockView,
   getButtonClickInteraction,
 } from "./button-block";
+import {
+  duplicateBlockAfter,
+  moveBlockByDirection,
+  removeBlocksFromLesson,
+  type BlockInsertionBoundary,
+} from "./lesson-composition-state";
 import {
   type AssetIntent,
   type BlockInteraction,
@@ -25,24 +30,20 @@ import {
   type LessonDocument,
   type LessonPracticeSection,
   type LessonRecapSection,
-  type LessonSection,
   type SectionPagingMode,
 } from "./lesson-document";
+import type { LessonDocumentUpdate } from "./lesson-history";
 import {
   LessonDesignedSectionPage,
   LessonOutcomesSectionPage,
   LessonTitleSectionPage,
 } from "./lesson-section-renderers";
 import { LessonSectionNavigation } from "./lesson-section-navigation";
-import { assignBlockToSection, reorderSectionBlock } from "./lesson-section-state";
 import { getLessonThemePresetId, getLessonThemeStyle } from "./lesson-themes";
 import type { PreparedImageUpload } from "./media-authoring";
 import { QuestionResponse } from "./question-response";
 
-export type BlockInsertionLocation = {
-  sectionId: string;
-  index: number;
-};
+export type BlockInsertionLocation = BlockInsertionBoundary;
 
 export type LessonBlockSection =
   | LessonContentSection
@@ -70,7 +71,7 @@ type CanvasProps = {
   onAttachSelectedImage?: (upload: PreparedImageUpload) => void | string | Promise<void | string>;
   onRemoveSelectedImage?: () => void;
   onSelectBlock: (id: string) => void;
-  onSetDocument: (document: LessonDocument) => void;
+  onSetDocument: (update: LessonDocumentUpdate, group?: string) => LessonDocument | void;
   onOpenOutline: () => void;
   onOpenSettings: () => void;
   onOpenBlockLibrary: (location: BlockInsertionLocation) => void;
@@ -316,40 +317,73 @@ export function LessonCanvas(props: CanvasProps) {
     setSectionPages((current) => ({ ...current, [sectionId]: Math.max(0, page) }));
   };
 
-  const duplicate = (block: LessonBlock, section: LessonBlockSection, index: number) => {
-    let copy = {
-      ...block,
-      id: createBlockId(block.kind),
-      interactions: block.interactions?.map((interaction) => ({
-        ...interaction,
-        id: interaction.id + "-copy-" + Date.now().toString(36),
-      })),
-    } as LessonBlock;
-    let nextAssets = assets;
-    if (block.kind === "image" || block.kind === "video") {
-      const sourceAsset = assets.find((asset) => asset.id === block.assetId);
-      if (sourceAsset) {
-        const assetId = `${copy.id}-asset`;
-        copy = { ...copy, assetId } as LessonBlock;
-        nextAssets = [...assets, { ...sourceAsset, id: assetId }];
-      }
-    }
-    const withCopy = { ...lessonDocument, assets: nextAssets, blocks: [...blocks, copy] };
-    onSetDocument(assignBlockToSection(withCopy, copy.id, section.id, index + 1));
-    onSelectBlock(copy.id);
+  const blockLabel = (block: LessonBlock) => {
+    const authoredLabel = block.kind === "button" ? block.label : block.title;
+    return authoredLabel.trim() || `${block.kind} block`;
   };
 
-  const remove = (block: LessonBlock, section: LessonBlockSection, index: number) => {
-    const nextBlocks = removeBlockAndClearInteractionTargets(blocks, block.id);
-    const nextSections = sections.map((candidate) => candidate.blockIds.includes(block.id)
-      ? { ...candidate, blockIds: candidate.blockIds.filter((blockId) => blockId !== block.id) } as LessonSection
-      : candidate);
-    const removedAssetId = block.kind === "image" || block.kind === "video" ? block.assetId : undefined;
-    const removedAssetStillUsed = removedAssetId && nextBlocks.some((candidate) =>
-      (candidate.kind === "image" || candidate.kind === "video") && candidate.assetId === removedAssetId);
-    const nextAssets = removedAssetId && !removedAssetStillUsed
-      ? assets.filter((asset) => asset.id !== removedAssetId)
-      : assets;
+  const focusAuthoringBlock = (blockId: string) => {
+    if (typeof requestAnimationFrame !== "function") return;
+    requestAnimationFrame(() => document.getElementById(blockId)?.focus());
+  };
+
+  const focusAuthoringSection = (sectionId: string) => {
+    if (typeof requestAnimationFrame !== "function") return;
+    requestAnimationFrame(() => {
+      const section = Array.from(frameRef.current?.querySelectorAll<HTMLElement>("[data-section-id]") ?? [])
+        .find((candidate) => candidate.dataset.sectionId === sectionId);
+      section?.querySelector<HTMLButtonElement>(".section-select-handle")?.focus();
+    });
+  };
+
+  const duplicate = (block: LessonBlock, section: LessonBlockSection) => {
+    const duplicatedBlockId = createBlockId(block.kind);
+    const duplicatedAssetId = block.kind === "image" || block.kind === "video"
+      ? `${duplicatedBlockId}-asset`
+      : undefined;
+    let error: string | undefined;
+    let duplicated = false;
+    onSetDocument((current) => {
+      const result = duplicateBlockAfter(current, section.id, block.id, {
+        blockId: duplicatedBlockId,
+        ...(duplicatedAssetId ? { assetId: duplicatedAssetId } : {}),
+      });
+      if (!result.ok) {
+        error = result.error;
+        return current;
+      }
+      duplicated = true;
+      return result.document;
+    });
+    if (!duplicated) {
+      setInteractionStatus(error ?? `Could not duplicate ${blockLabel(block)}.`);
+      return;
+    }
+    onSelectBlock(duplicatedBlockId);
+    setInteractionStatus(`Duplicated ${blockLabel(block)}.`);
+    focusAuthoringBlock(duplicatedBlockId);
+  };
+
+  const remove = (block: LessonBlock, section: LessonBlockSection) => {
+    let nextSelectionId: string | undefined;
+    let removed = false;
+    onSetDocument((current) => {
+      const currentSection = current.sections.find((candidate) => candidate.id === section.id);
+      const currentIndex = currentSection?.blockIds.indexOf(block.id) ?? -1;
+      if (!currentSection || currentIndex < 0) {
+        return current;
+      }
+      const remainingIds = currentSection.blockIds.filter((blockId) => blockId !== block.id);
+      nextSelectionId = remainingIds[Math.min(currentIndex, remainingIds.length - 1)];
+      const result = removeBlocksFromLesson(current, [block.id]);
+      if (!result.ok || !result.removedBlockIds.includes(block.id)) return current;
+      removed = true;
+      return result.document;
+    });
+    if (!removed) {
+      setInteractionStatus(`${blockLabel(block)} is no longer available.`);
+      return;
+    }
     setFocused((current) => current === block.id ? null : current);
     setHighlightedTargets((current) => {
       if (!current.has(block.id)) return current;
@@ -357,16 +391,43 @@ export function LessonCanvas(props: CanvasProps) {
       next.delete(block.id);
       return next;
     });
-    onSetDocument({ ...lessonDocument, assets: nextAssets, blocks: nextBlocks, sections: nextSections });
-    const remainingIds = section.blockIds.filter((blockId) => blockId !== block.id);
-    const nextSelectionId = remainingIds[Math.min(index, remainingIds.length - 1)];
-    if (nextSelectionId) onSelectBlock(nextSelectionId);
-    else onSelectSection(section.id);
+    setInteractionStatus(`Deleted ${blockLabel(block)}. Use Undo to restore it.`);
+    if (nextSelectionId) {
+      onSelectBlock(nextSelectionId);
+      focusAuthoringBlock(nextSelectionId);
+    } else {
+      onSelectSection(section.id);
+      focusAuthoringSection(section.id);
+    }
   };
 
-  const moveBlock = (section: LessonBlockSection, blockId: string, nextIndex: number) => {
-    onSetDocument(reorderSectionBlock(lessonDocument, section.id, blockId, nextIndex));
-    onSelectBlock(blockId);
+  const moveBlock = (
+    section: LessonBlockSection,
+    block: LessonBlock,
+    direction: "up" | "down",
+  ) => {
+    let moved = false;
+    let nextIndex = -1;
+    let error: string | undefined;
+    onSetDocument((current) => {
+      const result = moveBlockByDirection(current, section.id, block.id, direction);
+      if (!result.ok) {
+        error = result.error;
+        return current;
+      }
+      moved = result.moved;
+      nextIndex = result.index;
+      return result.document;
+    });
+    if (error) {
+      setInteractionStatus(error);
+      return;
+    }
+    onSelectBlock(block.id);
+    setInteractionStatus(moved
+      ? `Moved ${blockLabel(block)} to position ${nextIndex + 1} on ${section.title}.`
+      : `${blockLabel(block)} is already at the ${direction === "up" ? "start" : "end"} of ${section.title}.`);
+    focusAuthoringBlock(block.id);
   };
 
   const revealTargetPage = (targetId: string) => {
@@ -445,24 +506,44 @@ export function LessonCanvas(props: CanvasProps) {
     const noteHighlighted = mode === "preview" && highlightedTargets.has(block.id);
     const buttonInteraction = block.kind === "button" ? getButtonClickInteraction(block) : undefined;
     const buttonTargetId = block.kind === "button" ? buttonInteraction?.targetId?.trim() || block.id : undefined;
-    const insertControl = (insertIndex: number, label: string) => mode === "build" && <button
+    const persistedIndex = section.blockIds.indexOf(block.id);
+    const authoredBlockLabel = blockLabel(block);
+    const beforeBoundary: BlockInsertionBoundary = {
+      sectionId: section.id,
+      beforeBlockId: block.id,
+      ...(persistedIndex > 0 ? { afterBlockId: section.blockIds[persistedIndex - 1] } : {}),
+    };
+    const afterBoundary: BlockInsertionBoundary = {
+      sectionId: section.id,
+      afterBlockId: block.id,
+      ...(persistedIndex >= 0 && persistedIndex < section.blockIds.length - 1
+        ? { beforeBlockId: section.blockIds[persistedIndex + 1] }
+        : {}),
+    };
+    const insertControl = (boundary: BlockInsertionBoundary, label: string) => mode === "build" && <button
       className="inline-block-insert"
       onClick={(event) => {
         event.stopPropagation();
-        onOpenBlockLibrary({ sectionId: section.id, index: insertIndex });
+        onOpenBlockLibrary(boundary);
       }}
       aria-label={label}
     ><i /><span>+</span><i /></button>;
 
     return <Fragment key={block.id}>
-      {index === 0 && insertControl(0, "Insert a block before " + block.title)}
+      {index === 0 && insertControl(beforeBoundary, `Insert a block before ${authoredBlockLabel}`)}
       <article
         id={block.id}
-        tabIndex={-1}
+        tabIndex={mode === "build" ? 0 : -1}
         className={"content-block " + block.kind + (isSelected ? " selected" : "") + (activeFocus === block.id ? " focus-target" : "") + (activeFocus && activeFocus !== block.id ? " focus-muted" : "") + (noteHighlighted ? " note-highlighted" : "")}
+        data-authoring-selected={isSelected || undefined}
         data-note-highlighted={noteHighlighted || undefined}
         onClick={mode === "build" ? (event: MouseEvent<HTMLElement>) => {
           event.stopPropagation();
+          onSelectBlock(block.id);
+        } : undefined}
+        onKeyDown={mode === "build" ? (event) => {
+          if (event.target !== event.currentTarget || (event.key !== "Enter" && event.key !== " ")) return;
+          event.preventDefault();
           onSelectBlock(block.id);
         } : undefined}
         inert={Boolean(activeFocus && activeFocus !== block.id) || undefined}
@@ -497,14 +578,14 @@ export function LessonCanvas(props: CanvasProps) {
           highlightedBlockIds={highlightedTargets}
           onActivate={(interaction, trigger) => activateInteraction(block, interaction, trigger)}
         />}
-        {isSelected && <div className="block-actions" role="group" aria-label={`Actions for ${block.title}`}>
-          <button type="button" disabled={index === 0} aria-label={`Move ${block.title} up`} onClick={(event) => { event.stopPropagation(); moveBlock(section, block.id, index - 1); }}>↑</button>
-          <button type="button" disabled={index === section.blockIds.length - 1} aria-label={`Move ${block.title} down`} onClick={(event) => { event.stopPropagation(); moveBlock(section, block.id, index + 1); }}>↓</button>
-          <button type="button" aria-label={`Duplicate ${block.title}`} onClick={(event) => { event.stopPropagation(); duplicate(block, section, index); }}>Duplicate</button>
-          <button type="button" aria-label={`Delete ${block.title}`} onClick={(event) => { event.stopPropagation(); remove(block, section, index); }}>Delete</button>
+        {isSelected && <div className="block-actions" role="group" aria-label={`Actions for ${authoredBlockLabel}`}>
+          <button type="button" disabled={persistedIndex <= 0} aria-label={`Move ${authoredBlockLabel} up`} onClick={(event) => { event.stopPropagation(); moveBlock(section, block, "up"); }}>↑</button>
+          <button type="button" disabled={persistedIndex < 0 || persistedIndex === section.blockIds.length - 1} aria-label={`Move ${authoredBlockLabel} down`} onClick={(event) => { event.stopPropagation(); moveBlock(section, block, "down"); }}>↓</button>
+          <button type="button" aria-label={`Duplicate ${authoredBlockLabel}`} onClick={(event) => { event.stopPropagation(); duplicate(block, section); }}>Duplicate</button>
+          <button type="button" aria-label={`Delete ${authoredBlockLabel}`} onClick={(event) => { event.stopPropagation(); remove(block, section); }}>Delete</button>
         </div>}
       </article>
-      {insertControl(index + 1, "Insert a block after " + block.title)}
+      {insertControl(afterBoundary, `Insert a block after ${authoredBlockLabel}`)}
     </Fragment>;
   };
 
@@ -549,7 +630,7 @@ export function LessonCanvas(props: CanvasProps) {
       </header>
       {mode === "preview" && activeFocus && <div className="lesson-focus-banner"><span>Reading focus is active</span><button type="button" onClick={() => { setFocused(null); setInteractionStatus("Reading focus cleared."); }}>Exit focus</button></div>}
       <div className="lesson-block-flow" aria-live={mode === "preview" && section.presentation.mode !== "scroll" ? "polite" : undefined}>
-        {orderedBlocks.length === 0 && mode === "build" && <button className="inline-block-insert" onClick={() => onOpenBlockLibrary({ sectionId: section.id, index: 0 })} aria-label={`Add the first block to ${section.title}`}><i /><span>+</span><i /></button>}
+        {orderedBlocks.length === 0 && mode === "build" && <button className="inline-block-insert" onClick={() => onOpenBlockLibrary({ sectionId: section.id })} aria-label={`Add the first block to ${section.title}`}><i /><span>+</span><i /></button>}
         {chunks.map((chunk, chunkIndex) => <section
           className="lesson-content-chunk"
           data-chunk-index={chunkIndex}

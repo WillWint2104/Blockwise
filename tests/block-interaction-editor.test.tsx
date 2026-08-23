@@ -153,6 +153,7 @@ test("the Interact drawer reflects the selected block without fake controls", ()
     selectedBlock={block}
     onClose={noop}
     onInsertBlock={noop}
+    onInsertBlocks={noop}
     onOpenAi={noop}
     theme={starterLessonDocument.theme}
     onThemeChange={noop}

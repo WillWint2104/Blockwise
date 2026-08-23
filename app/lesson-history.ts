@@ -11,10 +11,13 @@ export type LessonHistoryState = {
   lastCommittedAt?: number;
 };
 
+export type LessonDocumentUpdater = (current: LessonDocument) => LessonDocument;
+export type LessonDocumentUpdate = LessonDocument | LessonDocumentUpdater;
+
 export type LessonHistoryAction =
   | {
       type: "commit";
-      document: LessonDocument;
+      document: LessonDocumentUpdate;
       group?: string;
       at: number;
     }
@@ -55,7 +58,10 @@ export function lessonHistoryReducer(
       };
     }
     case "commit": {
-      if (action.document === state.present) return state;
+      const nextDocument = typeof action.document === "function"
+        ? action.document(state.present)
+        : action.document;
+      if (nextDocument === state.present) return state;
       const coalesces = Boolean(
         action.group
         && action.group === state.lastGroup
@@ -65,7 +71,7 @@ export function lessonHistoryReducer(
       );
       return {
         past: coalesces ? state.past : appendBounded(state.past, state.present),
-        present: action.document,
+        present: nextDocument,
         future: [],
         lastGroup: action.group,
         lastCommittedAt: action.at,
