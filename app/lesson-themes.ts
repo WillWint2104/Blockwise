@@ -1,7 +1,7 @@
 import type { CSSProperties } from "react";
 import type { LessonDocument, LessonTheme } from "./lesson-document";
 
-export type LessonThemePresetId = "classroom" | "corporate" | "studio" | "contrast";
+export type LessonThemePresetId = "classroom" | "corporate" | "business" | "studio" | "contrast";
 
 type LessonThemeTokens = {
   text: string;
@@ -118,6 +118,45 @@ export const LESSON_THEME_PRESETS: readonly LessonThemePreset[] = [
       cardShadow: "0 8px 24px rgba(18, 61, 50, .06)",
       blockGap: "32px",
       controlRadius: "8px",
+    },
+  },
+  {
+    id: "business",
+    label: "Business studies",
+    description: "Corporate ink, boardroom teal, and structured report-like rhythm.",
+    theme: {
+      name: "Blockwise business studies",
+      accent: "#0B6B61",
+      surface: "#ffffff",
+    },
+    tokens: {
+      text: "#14252C",
+      muted: "#52616A",
+      border: "#CBD6D6",
+      heroSurface: "linear-gradient(132deg, #132C33 0%, #16444A 54%, #0B6B61 100%)",
+      pageSurface: "#F2F5F4",
+      calloutSurface: "#EEF3F1",
+      questionSurface: "#F1F6F4",
+      focusRing: "#B08232",
+      ideaAccent: "#0B6B61",
+      noteAccent: "#3E6676",
+      warningAccent: "#96611F",
+      codeSurface: "#11232A",
+      codeText: "#F2F7F5",
+      feedbackCorrect: "#14633F",
+      feedbackIncorrect: "#923C35",
+      onAccent: "#ffffff",
+      bodyFont: "Inter, ui-sans-serif, system-ui, sans-serif",
+      headingFont: "Inter, ui-sans-serif, system-ui, sans-serif",
+      headingWeight: "680",
+      headingTracking: "-0.024em",
+      frameRadius: "10px",
+      cardRadius: "8px",
+      borderWidth: "1px",
+      frameShadow: "0 18px 55px rgba(19, 44, 51, .10)",
+      cardShadow: "0 8px 22px rgba(19, 44, 51, .06)",
+      blockGap: "30px",
+      controlRadius: "6px",
     },
   },
   {

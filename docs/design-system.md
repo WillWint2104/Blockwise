@@ -128,6 +128,7 @@ The algebra grammar is deliberately bounded: at most 512 input characters/tokens
 
 - **Classroom:** calm green, warm paper, editorial headings, generous spacing, soft boundaries, and restrained depth. It should feel thoughtful and approachable rather than nostalgic or ornamental.
 - **Corporate Green:** professional green, clean neutrals, modern sans-serif typography, disciplined spacing, subtle boundaries, and low-elevation depth. It should feel polished and credible without becoming dashboard-like or visually sterile.
+- **Business Studies:** deep corporate ink, boardroom teal, a restrained brass focus accent, compact geometry, and report-like spacing. It should feel executive and analytical while retaining the same learning anatomy as every other theme.
 - **Studio:** electric blue, clean white, modern sans-serif typography, crisper grids, slightly tighter rhythm, and precise media framing. It should feel energetic without becoming dashboard-like.
 - **High Contrast:** black, white, and gold, heavier boundaries, square geometry, no decorative shadows, and unmistakable states. Gold is an accent or focus signal, never the only carrier of meaning.
 

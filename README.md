@@ -28,7 +28,7 @@ The first vertical slice includes:
 - standalone, security-hardened HTML lesson export for static hosting
 - draggable, resizable lesson widgets with the supplied calculator
 - a registered composition policy separating theme-designed lesson sections from block-authored teaching, practice, and recap
-- four controlled learner themes: Corporate Green, Classroom, Studio, and High Contrast
+- five controlled learner themes: Corporate Green, Business Studies, Classroom, Studio, and High Contrast
 - responsive layouts
 
 ## Run locally

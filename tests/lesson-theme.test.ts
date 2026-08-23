@@ -12,7 +12,7 @@ import {
 test("registers corporate green as the starter lesson theme", () => {
   assert.deepEqual(
     LESSON_THEME_PRESETS.map((preset) => preset.id).sort(),
-    ["classroom", "contrast", "corporate", "studio"],
+    ["business", "classroom", "contrast", "corporate", "studio"],
   );
 
   const corporate = getLessonThemePreset("corporate");
@@ -20,6 +20,12 @@ test("registers corporate green as the starter lesson theme", () => {
   assert.equal(corporate.theme.accent, "#176B57");
   assert.equal(getLessonThemePresetId(corporate.theme), "corporate");
   assert.deepEqual(starterLessonDocument.theme, corporate.theme);
+
+  const business = getLessonThemePreset("business");
+  assert.equal(business.theme.name, "Blockwise business studies");
+  assert.equal(business.label, "Business studies");
+  assert.equal(business.theme.accent, "#0B6B61");
+  assert.equal(getLessonThemePresetId(business.theme), "business");
 });
 
 test("theme presets resolve to scoped semantic lesson tokens", () => {
@@ -29,6 +35,9 @@ test("theme presets resolve to scoped semantic lesson tokens", () => {
     assert.equal(style["--lesson-accent"], preset.theme.accent);
     assert.equal(style["--lesson-surface"], preset.theme.surface);
     assert.equal(style["--lesson-text"], preset.tokens.text);
+    assert.equal(style["--lesson-muted"], preset.tokens.muted);
+    assert.equal(style["--lesson-callout-surface"], preset.tokens.calloutSurface);
+    assert.equal(style["--lesson-question-surface"], preset.tokens.questionSurface);
     assert.equal(style["--lesson-focus-ring"], preset.tokens.focusRing);
     assert.equal(style["--lesson-body-font"], preset.tokens.bodyFont);
     assert.equal(style["--lesson-heading-font"], preset.tokens.headingFont);
@@ -41,6 +50,9 @@ test("theme presets resolve to scoped semantic lesson tokens", () => {
     assert.equal(style["--lesson-code-text"], preset.tokens.codeText);
     assert.equal(style["--lesson-feedback-correct"], preset.tokens.feedbackCorrect);
     assert.equal(style["--lesson-feedback-incorrect"], preset.tokens.feedbackIncorrect);
+    assert.equal(style["--lesson-on-accent"], preset.tokens.onAccent);
+    assert.equal(style["--lesson-heading-weight"], preset.tokens.headingWeight);
+    assert.equal(style["--lesson-heading-tracking"], preset.tokens.headingTracking);
     assert.equal(style["--lesson-frame-radius"], preset.tokens.frameRadius);
     assert.equal(style["--lesson-card-radius"], preset.tokens.cardRadius);
     assert.equal(style["--lesson-control-radius"], preset.tokens.controlRadius);
