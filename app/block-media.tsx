@@ -1,5 +1,9 @@
 /* eslint-disable @next/next/no-img-element -- Authored lesson media must stay portable for standalone HTML export. */
 import { normalizeOptionalImageSource } from "./image-source";
+import {
+  getMediaAspectRatioPresentation,
+  type MediaAspectRatioPresentation,
+} from "./block-presentation";
 import type {
   AssetIntent,
   IframeBlock,
@@ -26,6 +30,18 @@ function safeImageSource(value?: string) {
   return result.ok ? result.url : undefined;
 }
 
+function MediaRatioSpacer({ presentation }: { presentation: MediaAspectRatioPresentation }) {
+  if (presentation.key !== "custom") return null;
+  return <svg
+    className="media-ratio-spacer"
+    viewBox={`0 0 ${presentation.width} ${presentation.height}`}
+    width={presentation.width}
+    height={presentation.height}
+    aria-hidden="true"
+    focusable="false"
+  />;
+}
+
 function ImageContent({
   asset,
   mode,
@@ -35,28 +51,35 @@ function ImageContent({
 }) {
   const source = safeImageSource(asset?.url);
   const alternativeText = asset?.altTextDraft?.trim();
+  const mediaRatio = getMediaAspectRatioPresentation(asset?.aspectRatio);
   const canDisplayImage = asset?.status === "ready" && Boolean(source) && (mode === "build" || Boolean(alternativeText));
   if (!canDisplayImage || !source) {
     return <div className="image-authoring-surface">
-      <div className="media-placeholder image-placeholder">
-        <span aria-hidden="true">IMG</span>
-        <strong>Image placeholder</strong>
-        <small>{asset?.purpose ?? "Asset intent required"}</small>
-        <em>{asset?.aspectRatio ?? "16:9"} · {!source ? "Add an image" : "Add alternative text"}</em>
+      <div className="media-placeholder image-placeholder" data-media-ratio={mediaRatio.key}>
+        <MediaRatioSpacer presentation={mediaRatio} />
+        <div className="media-placeholder-copy">
+          <span aria-hidden="true">IMG</span>
+          <strong>Image placeholder</strong>
+          <small>{asset?.purpose ?? "Asset intent required"}</small>
+          <em>{asset?.aspectRatio ?? "16:9"} · {!source ? "Add an image" : "Add alternative text"}</em>
+        </div>
       </div>
     </div>;
   }
 
   return <div className="image-authoring-surface">
     <figure className={`authored-media authored-image ${mode}`}>
-      <img
-        src={source}
-        alt={alternativeText ?? ""}
-        loading="lazy"
-        decoding="async"
-        referrerPolicy="no-referrer"
-      />
-      {mode === "build" && <span className={`media-source-status${alternativeText ? "" : " needs-alt-text"}`}>{alternativeText ? (asset.fileName ? `Uploaded · ${asset.fileName}` : `Hosted image · ${asset.aspectRatio}`) : "Image attached · Add alternative text"}</span>}
+      <div className="media-stage" data-media-ratio={mediaRatio.key}>
+        <MediaRatioSpacer presentation={mediaRatio} />
+        <img
+          src={source}
+          alt={alternativeText ?? ""}
+          loading="lazy"
+          decoding="async"
+          referrerPolicy="no-referrer"
+        />
+        {mode === "build" && <span className={`media-source-status${alternativeText ? "" : " needs-alt-text"}`}>{alternativeText ? (asset.fileName ? `Uploaded · ${asset.fileName}` : `Hosted image · ${asset.aspectRatio}`) : "Image attached · Add alternative text"}</span>}
+      </div>
     </figure>
   </div>;
 }
@@ -70,33 +93,42 @@ function VideoContent({
   mode: BlockMediaProps["mode"];
 }) {
   const source = safeHttpsUrl(asset?.url);
+  const mediaRatio = getMediaAspectRatioPresentation(asset?.aspectRatio);
+  const caption = block.caption?.trim();
   if (asset?.status !== "ready" || !source) {
-    return <div className="media-placeholder video-placeholder">
-      <span className="play-mark" aria-hidden="true">▶</span>
-      <strong>Video placeholder</strong>
-      <small>{asset?.purpose ?? "Asset intent required"}</small>
-      <em>{asset?.aspectRatio ?? "16:9"} · Add hosted source</em>
+    return <div className="media-placeholder video-placeholder" data-media-ratio={mediaRatio.key}>
+      <MediaRatioSpacer presentation={mediaRatio} />
+      <div className="media-placeholder-copy">
+        <span className="play-mark" aria-hidden="true">▶</span>
+        <strong>Video placeholder</strong>
+        <small>{asset?.purpose ?? "Asset intent required"}</small>
+        <em>{asset?.aspectRatio ?? "16:9"} · Add hosted source</em>
+      </div>
     </div>;
   }
 
   return <figure className={`authored-media authored-video ${mode}`}>
-    <video
-      src={source}
-      controls
-      playsInline
-      preload="metadata"
-      aria-label={block.caption?.trim() || block.title}
-      aria-hidden={mode === "build" || undefined}
-      tabIndex={mode === "build" ? -1 : undefined}
-    />
-    {(block.caption?.trim() || mode === "build") && <figcaption>
-      {block.caption?.trim() || "Add a concise video caption in block settings."}
+    <div className="media-stage" data-media-ratio={mediaRatio.key}>
+      <MediaRatioSpacer presentation={mediaRatio} />
+      <video
+        src={source}
+        controls
+        playsInline
+        preload="metadata"
+        aria-label={caption ? undefined : block.title}
+        aria-labelledby={caption ? `${block.id}-caption` : undefined}
+        aria-hidden={mode === "build" || undefined}
+        tabIndex={mode === "build" ? -1 : undefined}
+      />
+      {mode === "build" && <span className="media-source-status">Hosted video · {asset.aspectRatio}</span>}
+    </div>
+    {(caption || mode === "build") && <figcaption id={`${block.id}-caption`}>
+      {caption || "Add a concise video caption in block settings."}
     </figcaption>}
     {asset.transcript?.trim() && <details className="media-transcript">
       <summary>Read transcript</summary>
       <p>{asset.transcript}</p>
     </details>}
-    {mode === "build" && <span className="media-source-status">Hosted video · {asset.aspectRatio}</span>}
   </figure>;
 }
 

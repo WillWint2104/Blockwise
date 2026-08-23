@@ -115,3 +115,32 @@ test("the placement selector is disabled when no other compatible page exists", 
   assert.match(html, /<select disabled="">/);
   assert.match(html, /only page that accepts this block type/);
 });
+
+test("block inspectors expose semantic tone and code presentation controls", () => {
+  const callout = createDefaultBlock("callout");
+  const calloutHtml = renderToStaticMarkup(<BlockInspector
+    block={callout}
+    onUpdate={noop}
+    onUpdateAsset={noop}
+    onAttachImage={noop}
+    onRemoveImage={noop}
+    onClose={noop}
+  />);
+  assert.match(calloutHtml, /<label>Tone<select>/);
+  assert.match(calloutHtml, /<option value="idea" selected="">Idea<\/option>/);
+  assert.match(calloutHtml, /<option value="warning">Important<\/option>/);
+
+  const code = createDefaultBlock("code");
+  code.variant = "formula";
+  const codeHtml = renderToStaticMarkup(<BlockInspector
+    block={code}
+    onUpdate={noop}
+    onUpdateAsset={noop}
+    onAttachImage={noop}
+    onRemoveImage={noop}
+    onClose={noop}
+  />);
+  assert.match(codeHtml, /class="block-setting-field"><span>Presentation<\/span><select>/);
+  assert.match(codeHtml, /<option value="formula" selected="">Formula<\/option>/);
+  assert.match(codeHtml, /class="block-setting-field"><span>Notation label<\/span><input/);
+});

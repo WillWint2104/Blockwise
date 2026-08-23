@@ -92,13 +92,20 @@ test("creates deterministic standalone HTML for every current lesson surface", (
   assert.match(first.html, /data-block-kind="iframe"/);
   assert.match(first.html, /data-block-kind="code"/);
   assert.match(first.html, /data-block-kind="question"/);
+  assert.match(first.html, /data-block-kind="callout" data-block-variant="key-idea" data-block-tone="idea" role="note" aria-label="Idea: Key idea"/);
+  assert.match(first.html, /data-block-kind="code" data-block-variant="formula"/);
+  assert.match(first.html, /class="block-context-label" aria-hidden="true">Equation<\/span>/);
+  assert.match(first.html, /class="formula-display"><figcaption aria-hidden="true">Formula<\/figcaption><div tabindex="0" aria-labelledby="bw-block-\d+-heading">/);
+  assert.match(first.html, /class="section-deck-page lesson-content-page lesson-learner-page"[^>]*data-page-index="0"[^>]*data-page-count="\d+"[^>]*role="group"/);
   assert.match(first.html, /src="https:\/\/cdn\.example\.com\/gradient\.png"/);
+  assert.match(first.html, /class="media-stage" data-media-ratio="16-9"/);
   assert.match(first.html, /<video[^>]+controls[^>]+playsinline/);
   assert.match(first.html, /Read transcript/);
   assert.match(first.html, /data-question-type="numeric"/);
   assert.match(first.html, /class="block-interaction-row" role="group"/);
   assert.match(first.html, /data-lesson-action="focus"[^>]+data-action-target="bw-block-1"[^>]+aria-pressed="false"/);
   assert.match(first.html, /reading-progress-bar/);
+  assert.ok(first.html.indexOf("See rise and run") < first.html.indexOf('src="https://cdn.example.com/gradient.png"'), "media copy precedes the visual stage");
 });
 
 test("places title and outcomes outside the continuous block flow", () => {
@@ -321,10 +328,14 @@ test("serializes scroll, chunked, and single-item section modes without hiding n
     const html = createLessonHtmlExport(document).html;
     const outcomePages = [...html.matchAll(/aria-label="Learning outcomes page \d+ of \d+"/g)].length;
     const contentPages = [...html.matchAll(/aria-label="Teaching content page \d+ of \d+"/g)].length;
+    const learnerPageShells = [...html.matchAll(/class="section-deck-page lesson-content-page lesson-learner-page"/g)].length;
     assert.equal(outcomePages, expectedPages[mode].outcomes);
     assert.equal(contentPages, expectedPages[mode].content);
+    assert.equal(learnerPageShells, expectedPages[mode].content);
     assert.match(html, new RegExp(`data-section-type="outcomes" data-paging-mode="${mode}"`));
     assert.match(html, new RegExp(`data-section-type="content" data-paging-mode="${mode}"`));
+    assert.match(html, new RegExp(`data-section-type="content"[^>]*data-page-count="${expectedPages[mode].content}"`));
+    assert.equal([...html.matchAll(new RegExp(`class="section-deck-page lesson-content-page lesson-learner-page"[^>]*data-page-count="${expectedPages[mode].content}"`, "g"))].length, expectedPages[mode].content);
     assert.doesNotMatch(html, /data-deck-page[^>]* hidden/);
   }
 });
@@ -458,6 +469,15 @@ test("escapes authored text and display-only code without weakening theme CSS", 
   const code = document.blocks.find((block) => block.kind === "code");
   assert.ok(code && code.kind === "code");
   code.source = '</code><script id="code-attack">alert(1)</script>';
+  const displayCode = {
+    ...code,
+    id: "block-safe-display-code",
+    variant: "display",
+    title: "Display sample",
+    source: "const gradient = rise / run;",
+  };
+  document.blocks.push(displayCode);
+  contentSection(document).blockIds.push(displayCode.id);
 
   const html = createLessonHtmlExport(document).html;
   assert.doesNotMatch(html, /id="lesson-attack"/);
@@ -466,6 +486,7 @@ test("escapes authored text and display-only code without weakening theme CSS", 
   assert.match(html, /&lt;\/title&gt;&lt;script id=&quot;lesson-attack&quot;&gt;/);
   assert.match(html, /&lt;img src=x onerror=&quot;alert\(1\)&quot;&gt;/);
   assert.match(html, /&lt;\/code&gt;&lt;script id=&quot;code-attack&quot;&gt;/);
+  assert.match(html, /data-block-variant="display"[^>]*>[\s\S]*?class="code-example"[\s\S]*?<pre tabindex="0"><code>const gradient = rise \/ run;<\/code><\/pre>/);
   assert.match(html, /--accent:#176[Bb]57/);
 });
 
@@ -611,4 +632,16 @@ test("inlines uploaded image data and grants only the required CSP image source"
   const unsafeVideo = createLessonHtmlExport(document);
   assert.doesNotMatch(unsafeVideo.html, /<video src="data:image/);
   assert.ok(unsafeVideo.warnings.some((warning) => warning.includes("media block")));
+});
+
+test("exports custom media proportions through safe structural markup", () => {
+  const document = completeLesson();
+  const image = document.assets.find((asset) => asset.kind === "image");
+  assert.ok(image);
+  image.aspectRatio = "2:1";
+
+  const html = createLessonHtmlExport(document).html;
+  assert.match(html, /class="media-stage" data-media-ratio="custom"><svg class="media-ratio-spacer" viewBox="0 0 2 1" width="2" height="1" aria-hidden="true" focusable="false"><\/svg><img/);
+  assert.doesNotMatch(html, /data-media-ratio="custom"[^>]*style=/);
+  assert.match(html, /style-src-attr &#39;none&#39;/);
 });

@@ -5,6 +5,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { BlockMedia } from "../app/block-media";
 import { BlockInspector } from "../app/block-settings-panel";
 import { ImageAttachmentControl } from "../app/image-attachment-control";
+import { getMediaAspectRatioPresentation } from "../app/block-presentation";
 import {
   MAX_IMAGE_UPLOAD_BYTES,
   SUPPORTED_IMAGE_UPLOAD_TYPES,
@@ -128,6 +129,7 @@ test("renders authored image, video transcript, and sandboxed iframe content", (
   const imageHtml = renderToStaticMarkup(<BlockMedia block={imageBlock} asset={imageAsset} mode="preview" />);
   assert.match(imageHtml, /<img/);
   assert.match(imageHtml, /alt="A line graph with a rise of six and run of three\."/);
+  assert.match(imageHtml, /class="media-stage" data-media-ratio="16-9"/);
 
   const removedInlineMediaProps = {
     selected: true,
@@ -156,10 +158,14 @@ test("renders authored image, video transcript, and sandboxed iframe content", (
   assert.match(imageInspectorHtml, /type="file"/);
   assert.match(imageInspectorHtml, />Replace image<\/button>/);
   assert.match(imageInspectorHtml, />Remove<\/button>/);
+  assert.match(imageInspectorHtml, /<span>Frame ratio<\/span>/);
+  assert.match(imageInspectorHtml, /<option value="16:9" selected="">Widescreen · 16:9<\/option>/);
 
   const videoHtml = renderToStaticMarkup(<BlockMedia block={videoBlock} asset={videoAsset} mode="preview" />);
   assert.match(videoHtml, /<video/);
   assert.match(videoHtml, /controls=""/);
+  assert.match(videoHtml, /aria-labelledby="video-test-caption"/);
+  assert.match(videoHtml, /<figcaption id="video-test-caption">Calculating gradient from two points<\/figcaption>/);
   assert.match(videoHtml, /Read transcript/);
   assert.match(videoHtml, /First identify the two points/);
 
@@ -168,6 +174,42 @@ test("renders authored image, video transcript, and sandboxed iframe content", (
   assert.match(iframeHtml, /title="Interactive gradient graph"/);
   assert.match(iframeHtml, /sandbox="allow-forms allow-pointer-lock allow-presentation allow-scripts"/);
   assert.match(iframeHtml, /Open accessible fallback/);
+});
+
+test("preserves safe custom media ratios without inline styles", () => {
+  const customAsset: AssetIntent = {
+    id: "asset-image-test",
+    kind: "image",
+    status: "ready",
+    purpose: "Show a wide comparison.",
+    description: "Two graphs side by side.",
+    aspectRatio: "2:1",
+    altTextDraft: "Two line graphs shown side by side.",
+    url: "https://example.com/wide-graph.png",
+  };
+  assert.deepEqual(getMediaAspectRatioPresentation("2:1"), {
+    key: "custom",
+    normalized: "2 / 1",
+    width: 2,
+    height: 1,
+  });
+  assert.equal(getMediaAspectRatioPresentation("not-a-ratio").key, "16-9");
+
+  const html = renderToStaticMarkup(<BlockMedia block={imageBlock} asset={customAsset} mode="preview" />);
+  assert.match(html, /class="media-stage" data-media-ratio="custom"/);
+  assert.match(html, /class="media-ratio-spacer" viewBox="0 0 2 1" width="2" height="1"/);
+  assert.doesNotMatch(html, /style=/);
+
+  const inspectorHtml = renderToStaticMarkup(<BlockInspector
+    block={imageBlock}
+    asset={customAsset}
+    onUpdate={() => undefined}
+    onUpdateAsset={() => undefined}
+    onAttachImage={() => undefined}
+    onRemoveImage={() => undefined}
+    onClose={() => undefined}
+  />);
+  assert.match(inspectorHtml, /<option value="2:1" disabled="" selected="">Custom · 2:1<\/option>/);
 });
 test("renderer refuses unsafe imported sources even when an asset claims to be ready", () => {
   const unsafeAsset: AssetIntent = {

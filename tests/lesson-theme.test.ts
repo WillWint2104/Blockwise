@@ -34,6 +34,13 @@ test("theme presets resolve to scoped semantic lesson tokens", () => {
     assert.equal(style["--lesson-heading-font"], preset.tokens.headingFont);
     assert.equal(style["--lesson-hero-surface"], preset.tokens.heroSurface);
     assert.equal(style["--lesson-page-surface"], preset.tokens.pageSurface);
+    assert.equal(style["--lesson-idea-accent"], preset.tokens.ideaAccent);
+    assert.equal(style["--lesson-note-accent"], preset.tokens.noteAccent);
+    assert.equal(style["--lesson-warning-accent"], preset.tokens.warningAccent);
+    assert.equal(style["--lesson-code-surface"], preset.tokens.codeSurface);
+    assert.equal(style["--lesson-code-text"], preset.tokens.codeText);
+    assert.equal(style["--lesson-feedback-correct"], preset.tokens.feedbackCorrect);
+    assert.equal(style["--lesson-feedback-incorrect"], preset.tokens.feedbackIncorrect);
     assert.equal(style["--lesson-frame-radius"], preset.tokens.frameRadius);
     assert.equal(style["--lesson-card-radius"], preset.tokens.cardRadius);
     assert.equal(style["--lesson-control-radius"], preset.tokens.controlRadius);

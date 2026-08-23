@@ -31,7 +31,15 @@ import {
 import {
   getLessonThemePreset,
   getLessonThemePresetId,
+  LESSON_THEME_PRESETS,
 } from "./lesson-themes";
+import {
+  getCalloutPresentation,
+  getMediaAspectRatioPresentation,
+  getQuestionTypeLabel,
+  normalizeBlockVariant,
+  type MediaAspectRatioPresentation,
+} from "./block-presentation";
 import { normalizeOptionalHttpsUrl } from "./media-authoring";
 import { isEmbeddedImageSource, normalizeOptionalImageSource } from "./image-source";
 import {
@@ -107,6 +115,21 @@ body{background:var(--canvas)}
 .lesson-section-nav-toggle{display:none}.lesson-section-navigation{width:min(920px,calc(100% - 32px));margin:16px auto;border:1px solid var(--border);border-radius:16px;background:var(--surface);padding:14px;box-shadow:var(--flow-shadow)}.lesson-section-navigation[hidden]{display:none}.lesson-section-navigation-head{display:none;gap:10px;padding:4px 5px 13px;border-bottom:1px solid var(--border)}.js .lesson-section-navigation-head{display:grid}.lesson-section-navigation-head>div{display:flex;align-items:baseline;justify-content:space-between;gap:12px}.lesson-section-navigation-head strong{font-size:.78rem}.lesson-section-navigation-head span{color:var(--muted);font-size:.68rem;font-weight:750}.lesson-section-navigation progress{width:100%;height:5px;appearance:none;border:0;background:color-mix(in srgb,var(--accent) 11%,transparent)}.lesson-section-navigation progress::-webkit-progress-bar{background:color-mix(in srgb,var(--accent) 11%,transparent)}.lesson-section-navigation progress::-webkit-progress-value{background:var(--accent)}.lesson-section-navigation progress::-moz-progress-bar{background:var(--accent)}.lesson-section-navigation ol{display:grid;gap:3px;margin:10px 0 0;padding:0;list-style:none}.lesson-section-navigation a{display:grid;grid-template-columns:28px minmax(0,1fr);gap:1px 8px;align-items:center;border-radius:9px;padding:8px;color:var(--text);text-decoration:none}.lesson-section-navigation a:hover,.lesson-section-navigation a[aria-current="location"]{background:color-mix(in srgb,var(--accent) 9%,var(--surface));color:var(--accent)}.lesson-section-navigation a>span{grid-row:1/3;color:var(--muted);font-size:.62rem;font-weight:900}.lesson-section-navigation a strong{overflow:hidden;text-overflow:ellipsis;font-size:.74rem;white-space:nowrap}.lesson-section-navigation a small{min-height:1em;color:var(--muted);font-size:.61rem}.no-script-note{width:min(920px,calc(100% - 32px));margin:16px auto;border:1px solid var(--border);border-radius:10px;background:var(--surface);padding:12px 14px;color:var(--muted);font-size:.8rem}.js .lesson-section-nav-toggle{position:fixed;z-index:42;top:12px;right:12px;display:inline-flex;align-items:center;gap:8px;border:1px solid var(--border);border-radius:999px;background:color-mix(in srgb,var(--surface) 94%,transparent);color:var(--accent);padding:9px 13px;font-weight:850;box-shadow:0 9px 28px #13291f1c;backdrop-filter:blur(10px);cursor:pointer}.js .lesson-section-navigation{position:fixed;z-index:41;top:55px;right:12px;bottom:74px;width:230px;max-height:calc(100vh - 129px);margin:0;overflow:auto}.has-learner-widgets .lesson-section-navigation{bottom:78px}.js .reading-progress{display:block}html:not(.js) .reading-progress{display:none}
 @media(max-width:720px){.outcomes-inner,.outcomes-image-top .outcomes-inner,.outcomes-image-left .outcomes-inner,.outcomes-image-right .outcomes-inner{grid-template-columns:1fr;grid-template-areas:"media" "copy" "goals"}.outcomes-image-none .outcomes-inner,.outcomes-image-background .outcomes-inner{grid-template-areas:"copy" "goals"}.lesson-outcomes-image img{min-height:220px;max-height:420px}.lesson-content-flow.layout-cards .lesson-content-page{grid-template-columns:1fr}.section-pager{flex-wrap:wrap}.section-pager [data-deck-status]{order:-1;width:100%;text-align:center}.lesson-content-flow.layout-spotlight .lesson-block{min-height:0}.lesson-transition-section,.lesson-completion-section{min-height:48svh;padding-inline:14px}.designed-section-inner{width:min(100% - 12px,760px)}.js .lesson-section-navigation{right:8px;bottom:64px;width:min(310px,calc(100vw - 16px));max-height:calc(100vh - 124px)}}
 @media print{.section-pager,.lesson-modal,.lesson-section-nav-toggle,.lesson-section-navigation,.no-script-note{display:none!important}.section-deck-page[hidden]{display:block!important}.lesson-content-flow.layout-spotlight .lesson-block{min-height:0}.lesson-action{border:1px solid #555;color:#000;background:#fff}.lesson-transition-section,.lesson-completion-section{min-height:0;background:#fff;color:#000}}`;
+
+const EXPORT_THEME_BLOCK_TOKEN_STYLE = LESSON_THEME_PRESETS.map(({ id, tokens }) => `
+body.theme-${id}{--idea-accent:${tokens.ideaAccent};--note-accent:${tokens.noteAccent};--warning-accent:${tokens.warningAccent};--code-surface:${tokens.codeSurface};--code-text:${tokens.codeText};--feedback-correct:${tokens.feedbackCorrect};--feedback-incorrect:${tokens.feedbackIncorrect}}`).join("");
+
+const EXPORT_BLOCK_PRESENTATION_STYLE = String.raw`
+:root{--idea-accent:var(--accent);--note-accent:#426b82;--warning-accent:#a26016;--code-surface:#17231d;--code-text:#eef7f2;--feedback-correct:#247650;--feedback-incorrect:#9b4438;--learner-page-padding:clamp(26px,5vw,52px);--learner-page-min-height:clamp(480px,64svh,680px)}
+.lesson-content-flow{overflow:visible;border:0;background:transparent;box-shadow:none}.lesson-learner-page{min-width:0;padding:var(--learner-page-padding);border:1px solid var(--border);border-radius:26px;background:var(--surface);box-shadow:var(--flow-shadow)}.theme-corporate .lesson-learner-page{border-radius:12px}.theme-contrast .lesson-learner-page{border-width:2px;border-radius:0}.lesson-content-flow:is([data-deck-mode="chunked"],[data-deck-mode="single"]) .lesson-learner-page{min-height:var(--learner-page-min-height)}.lesson-content-flow:not(.is-paged) .lesson-learner-page+.lesson-learner-page{margin-top:clamp(26px,5vw,48px);padding-top:var(--learner-page-padding);border-top:1px solid var(--border)}.lesson-content-flow>.section-pager{margin-top:22px;border:1px solid var(--border);border-radius:14px;background:var(--surface);padding:14px 18px;box-shadow:var(--flow-shadow)}.lesson-content-flow.layout-spotlight .lesson-block{min-height:0}
+.block-copy{min-width:0}.block-context-label{display:block;margin:0 0 10px;color:var(--accent);font-size:.68rem;font-weight:900;letter-spacing:.13em;line-height:1.3;text-transform:uppercase}.lesson-content-flow .lesson-block.callout{--callout-accent:var(--idea-accent);display:grid;grid-template-columns:40px minmax(0,1fr);gap:18px;border-left:4px solid var(--callout-accent);background:color-mix(in srgb,var(--callout-accent) 8%,var(--surface));box-shadow:none}.lesson-content-flow .lesson-block.callout[data-block-tone="note"]{--callout-accent:var(--note-accent)}.lesson-content-flow .lesson-block.callout[data-block-tone="warning"]{--callout-accent:var(--warning-accent)}.lesson-content-flow .lesson-block.callout .callout-mark{width:36px;height:36px;margin:0;border-radius:50%;background:var(--callout-accent);font-size:.82rem}.lesson-content-flow .lesson-block.callout .block-context-label{color:var(--callout-accent)}.lesson-content-flow .lesson-block.callout .block-interaction-row{grid-column:1/-1}
+.lesson-content-flow .lesson-block.question{border:1px solid color-mix(in srgb,var(--accent) 22%,var(--border));background:var(--question);box-shadow:0 12px 34px color-mix(in srgb,var(--text) 8%,transparent)}.lesson-content-flow .lesson-block.question .question-form{margin-top:24px;padding-top:20px;border-top:1px solid var(--border)}.lesson-content-flow .lesson-block.question :is(.question-input-row input,.question-input-row button,.choice-fieldset>button){min-height:44px}.question-form.is-correct .question-result{color:var(--feedback-correct)}.question-form.is-incorrect .question-result{color:var(--feedback-incorrect)}
+.lesson-content-flow .lesson-block.code{background:var(--code-surface);color:var(--code-text)}.lesson-content-flow .lesson-block.code :is(.block-heading,.block-body){color:inherit}.lesson-content-flow .lesson-block.code .block-context-label{color:color-mix(in srgb,var(--code-text) 70%,var(--code-surface))}.lesson-content-flow .lesson-block.code[data-block-variant="formula"]{background:var(--surface);color:var(--text)}.lesson-content-flow .lesson-block.code[data-block-variant="formula"] .block-context-label{color:var(--accent)}.formula-display{margin:22px 0 0;overflow-x:auto;border:1px solid color-mix(in srgb,var(--accent) 22%,var(--border));border-radius:11px;background:color-mix(in srgb,var(--accent) 6%,var(--surface));color:var(--text)}.formula-display figcaption{padding:10px 14px;border-bottom:1px solid var(--border);color:var(--accent);font-size:.68rem;font-weight:900;letter-spacing:.12em;text-transform:uppercase}.formula-display>div{min-width:max-content;padding:clamp(20px,4vw,30px);font-family:"STIX Two Math",Cambria,Georgia,serif;font-size:clamp(1.5rem,4vw,2.25rem);line-height:1.35}.formula-display>div:focus-visible{outline:3px solid var(--focus);outline-offset:-4px}
+.lesson-content-flow .lesson-block:is(.image,.video,.iframe){overflow:hidden;padding:0;border:1px solid var(--border);border-radius:16px;background:var(--surface);box-shadow:var(--flow-shadow)}.lesson-content-flow .lesson-block:is(.image,.video,.iframe) .block-copy{padding:clamp(24px,4vw,36px) clamp(24px,4vw,36px) 20px}.lesson-content-flow .lesson-block:is(.image,.video,.iframe) .authored-media,.lesson-content-flow .lesson-block:is(.image,.video,.iframe) .authored-embed{margin:0}.lesson-content-flow .lesson-block:is(.image,.video) .authored-media{border:0;border-top:1px solid var(--border);border-radius:0}.lesson-content-flow .lesson-block.iframe .authored-embed iframe{min-height:clamp(340px,58vw,560px);border:0;border-top:1px solid var(--border);border-radius:0}.media-stage,.media-placeholder{position:relative;width:100%;min-height:0;overflow:hidden;background:color-mix(in srgb,var(--accent) 5%,var(--canvas))}:is(.media-stage,.media-placeholder)[data-media-ratio="16-9"]{aspect-ratio:16/9}:is(.media-stage,.media-placeholder)[data-media-ratio="4-3"]{aspect-ratio:4/3}:is(.media-stage,.media-placeholder)[data-media-ratio="3-2"]{aspect-ratio:3/2}:is(.media-stage,.media-placeholder)[data-media-ratio="1-1"]{aspect-ratio:1/1}:is(.media-stage,.media-placeholder)[data-media-ratio="9-16"]{width:min(100%,430px);aspect-ratio:9/16;margin-inline:auto}.media-ratio-spacer{display:block;width:100%;height:auto;visibility:hidden}.media-stage> :is(img,video){position:absolute;inset:0;width:100%;height:100%;max-height:none;object-fit:contain}.lesson-content-flow .media-placeholder{display:block;margin:0;border:0;border-top:1px solid var(--border);border-radius:0;padding:0}.media-placeholder-copy{position:absolute;inset:0;display:grid;place-items:center;align-content:center;gap:5px;padding:24px;text-align:center}.lesson-content-flow .authored-media figcaption,.lesson-content-flow .media-transcript{border-top:1px solid var(--border)}
+.lesson-content-flow .lesson-block:is(.image,.video,.iframe)>.block-interaction-row{margin-top:0;padding:16px clamp(24px,4vw,36px)}.block-interaction-control{min-height:44px;padding:10px 14px}.lesson-practice-section .lesson-learner-page{background:color-mix(in srgb,var(--question) 80%,var(--surface))}.lesson-recap-section .lesson-learner-page{background:color-mix(in srgb,var(--accent) 3%,var(--surface))}
+@media(max-width:720px){:root{--learner-page-padding:22px}.lesson-content-flow:is([data-deck-mode="chunked"],[data-deck-mode="single"]) .lesson-learner-page{min-height:0}.lesson-content-flow .lesson-block.callout{grid-template-columns:34px minmax(0,1fr);padding:22px 18px}.lesson-content-flow .lesson-block.callout .callout-mark{width:32px;height:32px}.lesson-content-flow .lesson-block:is(.image,.video,.iframe) .block-copy{padding:24px 20px 18px}}
+@media print{.lesson-content-flow:is([data-deck-mode="chunked"],[data-deck-mode="single"]) .lesson-learner-page{min-height:0}.lesson-learner-page{break-inside:auto;box-shadow:none}}
+`;
 
 const WIDGET_STYLE = String.raw`
 .learner-widget-layer{position:relative;z-index:45}.widget-chip-tray{position:fixed;z-index:45;right:18px;bottom:18px;display:flex;align-items:center;gap:6px;max-width:calc(100vw - 36px);overflow-x:auto;padding:5px;border:1px solid var(--border);border-radius:999px;background:color-mix(in srgb,var(--surface) 94%,transparent);box-shadow:0 10px 32px #13291f24;backdrop-filter:blur(12px)}.widget-chip-label{margin-left:7px;color:var(--muted);font-size:.65rem;font-weight:850;letter-spacing:.08em;text-transform:uppercase;white-space:nowrap}.widget-chip{height:38px;display:flex;flex:none;align-items:center;gap:7px;border:0;border-radius:999px;background:color-mix(in srgb,var(--accent) 9%,var(--surface));padding:0 11px 0 5px;color:var(--accent);font-size:.78rem;font-weight:850;cursor:pointer}.widget-chip:hover,.widget-chip.active{background:var(--accent);color:var(--on-accent)}.widget-chip b{width:28px;height:28px;display:grid;place-items:center;border-radius:50%;background:var(--surface);color:var(--accent);font-size:.62rem}.widget-chip i{font-style:normal;font-size:.72rem}.widget-chip:focus-visible{outline:3px solid var(--focus);outline-offset:3px}
@@ -822,25 +845,47 @@ function renderWidgetTray(widgets: readonly ExportableWidget[]): string {
   return `<aside class="learner-widget-layer" data-widget-layer><div class="widget-chip-tray" aria-label="Lesson tools"><span class="widget-chip-label">Lesson tools</span>${launchers}</div>${windows}</aside>`;
 }
 
-function renderPlaceholder(kind: "image" | "video" | "embed", detail: string): string {
+function renderPlaceholder(
+  kind: "image" | "video" | "embed",
+  detail: string,
+  mediaRatio?: MediaAspectRatioPresentation,
+): string {
   const label = kind === "embed" ? "Embedded activity unavailable" : `${kind[0].toUpperCase()}${kind.slice(1)} placeholder`;
   const className = kind === "embed" ? "embed-placeholder" : "media-placeholder";
-  return `<div class="${className}" role="note"><strong>${label}</strong><small>${escapeHtml(detail)}</small></div>`;
+  const ratioAttribute = mediaRatio ? ` data-media-ratio="${escapeHtml(mediaRatio.key)}"` : "";
+  const ratioSpacer = mediaRatio ? renderMediaRatioSpacer(mediaRatio) : "";
+  const contents = `<strong>${label}</strong><small>${escapeHtml(detail)}</small>`;
+  return `<div class="${className}"${ratioAttribute} role="note">${ratioSpacer}${mediaRatio ? `<div class="media-placeholder-copy">${contents}</div>` : contents}</div>`;
+}
+
+function renderMediaRatioSpacer(presentation: MediaAspectRatioPresentation): string {
+  if (presentation.key !== "custom") return "";
+  return `<svg class="media-ratio-spacer" viewBox="0 0 ${escapeHtml(presentation.width)} ${escapeHtml(presentation.height)}" width="${escapeHtml(presentation.width)}" height="${escapeHtml(presentation.height)}" aria-hidden="true" focusable="false"></svg>`;
 }
 
 function renderImage(block: Extract<LessonBlock, { kind: "image" }>, asset?: AssetIntent): string {
   const source = asset?.status === "ready" ? safeImageSource(asset.url) : undefined;
   const alternativeText = asset?.altTextDraft?.trim();
-  if (!source || !alternativeText) return renderPlaceholder("image", asset?.purpose ?? block.body);
-  return `<figure class="authored-media authored-image"><img src="${escapeHtml(source)}" alt="${escapeHtml(alternativeText)}" loading="lazy" decoding="async" referrerpolicy="no-referrer"></figure>`;
+  const mediaRatio = getMediaAspectRatioPresentation(asset?.aspectRatio);
+  if (!source || !alternativeText) return renderPlaceholder("image", asset?.purpose ?? block.body, mediaRatio);
+  return `<figure class="authored-media authored-image"><div class="media-stage" data-media-ratio="${mediaRatio.key}">${renderMediaRatioSpacer(mediaRatio)}<img src="${escapeHtml(source)}" alt="${escapeHtml(alternativeText)}" loading="lazy" decoding="async" referrerpolicy="no-referrer"></div></figure>`;
 }
 
-function renderVideo(block: Extract<LessonBlock, { kind: "video" }>, asset?: AssetIntent): string {
+function renderVideo(
+  block: Extract<LessonBlock, { kind: "video" }>,
+  asset: AssetIntent | undefined,
+  exportId: string,
+): string {
   const source = asset?.status === "ready" ? safeHttpsUrl(asset.url) : undefined;
-  if (!source) return renderPlaceholder("video", asset?.purpose ?? block.body);
+  const mediaRatio = getMediaAspectRatioPresentation(asset?.aspectRatio);
+  if (!source) return renderPlaceholder("video", asset?.purpose ?? block.body, mediaRatio);
   const caption = block.caption?.trim();
   const transcript = asset?.transcript?.trim();
-  return `<figure class="authored-media authored-video"><video src="${escapeHtml(source)}" controls playsinline preload="metadata" aria-label="${escapeHtml(caption || block.title)}"></video>${caption ? `<figcaption>${escapeHtml(caption)}</figcaption>` : ""}${transcript ? `<details class="media-transcript"><summary>Read transcript</summary><p>${escapeHtml(transcript)}</p></details>` : ""}</figure>`;
+  const captionId = `${exportId}-caption`;
+  const videoLabel = caption
+    ? ` aria-labelledby="${captionId}"`
+    : ` aria-label="${escapeHtml(block.title)}"`;
+  return `<figure class="authored-media authored-video"><div class="media-stage" data-media-ratio="${mediaRatio.key}">${renderMediaRatioSpacer(mediaRatio)}<video src="${escapeHtml(source)}" controls playsinline preload="metadata"${videoLabel}></video></div>${caption ? `<figcaption id="${captionId}">${escapeHtml(caption)}</figcaption>` : ""}${transcript ? `<details class="media-transcript"><summary>Read transcript</summary><p>${escapeHtml(transcript)}</p></details>` : ""}</figure>`;
 }
 
 function renderIframe(block: IframeBlock): string {
@@ -852,7 +897,10 @@ function renderIframe(block: IframeBlock): string {
   return `<div class="authored-embed"><iframe src="${escapeHtml(source)}" title="${escapeHtml(title)}" loading="lazy" sandbox="allow-forms allow-pointer-lock allow-presentation allow-scripts" allow="fullscreen" referrerpolicy="no-referrer" allowfullscreen></iframe>${fallbackLink}</div>`;
 }
 
-function renderCode(block: Extract<LessonBlock, { kind: "code" }>): string {
+function renderCode(block: Extract<LessonBlock, { kind: "code" }>, headingId: string): string {
+  if (normalizeBlockVariant(block.variant) === "formula") {
+    return `<figure class="formula-display"><figcaption aria-hidden="true">Formula</figcaption><div tabindex="0" aria-labelledby="${escapeHtml(headingId)}">${escapeHtml(block.source)}</div></figure>`;
+  }
   return `<figure class="code-example"><figcaption>${escapeHtml(block.language)} code example — display only</figcaption><pre tabindex="0"><code>${escapeHtml(block.source)}</code></pre></figure>`;
 }
 
@@ -1010,17 +1058,32 @@ function renderBlock(
   targetDomIds: ReadonlyMap<string, string>,
 ): string {
   const exportId = `bw-block-${index + 1}`;
-  const calloutMark = block.kind === "callout" ? `<span class="callout-mark" aria-hidden="true">!</span>` : "";
+  const blockVariant = normalizeBlockVariant(block.variant);
+  const calloutPresentation = block.kind === "callout" ? getCalloutPresentation(block.tone) : undefined;
+  const calloutMark = calloutPresentation
+    ? `<span class="callout-mark" aria-hidden="true">${escapeHtml(calloutPresentation.mark)}</span>`
+    : "";
+  const contextLabel = calloutPresentation?.label
+    ?? (block.kind === "question" ? `Knowledge check · ${getQuestionTypeLabel(block.questionType)}`
+      : block.kind === "image" ? "Visual"
+        : block.kind === "video" ? "Video"
+          : block.kind === "iframe" ? "Interactive activity"
+            : block.kind === "code" && blockVariant === "formula" ? "Equation"
+              : undefined);
   let lead = "";
   let supplement = "";
   if (block.kind === "image") lead = renderImage(block, assets.get(block.assetId));
-  if (block.kind === "video") lead = renderVideo(block, assets.get(block.assetId));
+  if (block.kind === "video") lead = renderVideo(block, assets.get(block.assetId), exportId);
   if (block.kind === "iframe") lead = renderIframe(block);
-  if (block.kind === "code") supplement = renderCode(block);
+  if (block.kind === "code") supplement = renderCode(block, `${exportId}-heading`);
   if (block.kind === "question") supplement = renderQuestion(block, exportId);
   if (block.kind === "button") supplement = renderButton(block, exportId, targetDomIds);
   const interactionRow = renderBlockInteractionRow(block, exportId, targetDomIds);
-  return `<article id="${exportId}" class="lesson-block ${escapeHtml(block.kind)}" data-lesson-block data-block-kind="${escapeHtml(block.kind)}">${calloutMark}${lead}<h3 class="block-heading">${escapeHtml(block.title)}</h3><p class="block-body">${escapeHtml(block.body)}</p>${supplement}${interactionRow}</article>`;
+  const toneAttribute = block.kind === "callout" ? ` data-block-tone="${escapeHtml(block.tone)}"` : "";
+  const questionAttribute = block.kind === "question" ? ` data-question-type="${escapeHtml(block.questionType)}"` : "";
+  const blockCopy = `<div class="block-copy">${contextLabel ? `<span class="block-context-label" aria-hidden="true">${escapeHtml(contextLabel)}</span>` : ""}<h3 id="${exportId}-heading" class="block-heading">${escapeHtml(block.title)}</h3><p class="block-body">${escapeHtml(block.body)}</p>${supplement}</div>`;
+  const calloutSemantics = calloutPresentation ? ` role="note" aria-label="${escapeHtml(`${calloutPresentation.label}: ${block.title}`)}"` : "";
+  return `<article id="${exportId}" class="lesson-block ${escapeHtml(block.kind)}" data-lesson-block data-block-kind="${escapeHtml(block.kind)}" data-block-variant="${escapeHtml(blockVariant)}"${toneAttribute}${questionAttribute}${calloutSemantics}>${calloutMark}${blockCopy}${lead}${interactionRow}</article>`;
 }
 
 function sectionHeading(section: LessonSection, fallback: string): string {
@@ -1114,7 +1177,7 @@ function renderBlockSection(
   const pages = chunkItems(reference.blocks, presentation);
   const pagesHtml = pages.map((page, pageIndex) => {
     const blocks = page.map(({ block, globalIndex }) => renderBlock(block, assets, globalIndex, targetDomIds)).join("\n");
-    return `<div class="section-deck-page lesson-content-page" data-deck-page data-page-index="${pageIndex}" role="group" aria-label="${escapeHtml(sectionHeading(section, getLessonSectionDefinition(section.type).label))} page ${pageIndex + 1} of ${pages.length}">${blocks}</div>`;
+    return `<div class="section-deck-page lesson-content-page lesson-learner-page" data-deck-page data-page-index="${pageIndex}" data-page-count="${pages.length}" role="group" aria-label="${escapeHtml(sectionHeading(section, getLessonSectionDefinition(section.type).label))} page ${pageIndex + 1} of ${pages.length}">${blocks}</div>`;
   }).join("\n");
   const deck = `<div class="lesson-content-flow layout-${layout} section-deck" data-section-deck data-deck-mode="${presentation.mode}" data-content-layout="${layout}"><div data-deck-pages>${pagesHtml}</div>${renderDeckPager(`${sectionHeading(section, getLessonSectionDefinition(section.type).label)} pages`, pages.length)}</div>`;
   const kicker = section.type === "practice" ? "Put it into practice" : section.type === "recap" ? "Bring it together" : "Lesson content";
@@ -1123,7 +1186,7 @@ function renderBlockSection(
     : section.type === "recap"
       ? "Review the ideas worth retaining before you finish the lesson."
       : "Move through each idea in sequence. Interactive checks appear at the point where they are most useful.";
-  return `<section id="${domId}" class="lesson-content-section lesson-${section.type}-section" data-lesson-section data-section-index="${reference.sectionIndex}" data-section-id="${escapeHtml(section.id)}" data-section-type="${section.type}" data-paging-mode="${presentation.mode}" data-content-layout="${layout}" aria-labelledby="${domId}-title"><div class="lesson-content-inner"><header class="content-intro"><p class="section-kicker">${kicker}</p><h2 id="${domId}-title">${escapeHtml(sectionHeading(section, getLessonSectionDefinition(section.type).label))}</h2><p>${escapeHtml(sectionBody(section, defaultBody))}</p></header>${deck}</div></section>`;
+  return `<section id="${domId}" class="lesson-content-section lesson-${section.type}-section" data-lesson-section data-section-index="${reference.sectionIndex}" data-section-id="${escapeHtml(section.id)}" data-section-type="${section.type}" data-paging-mode="${presentation.mode}" data-content-layout="${layout}" data-page-count="${pages.length}" aria-labelledby="${domId}-title"><div class="lesson-content-inner"><header class="content-intro"><p class="section-kicker">${kicker}</p><h2 id="${domId}-title">${escapeHtml(sectionHeading(section, getLessonSectionDefinition(section.type).label))}</h2><p>${escapeHtml(sectionBody(section, defaultBody))}</p></header>${deck}</div></section>`;
 }
 
 function renderDesignedSection(reference: ExportSectionReference): string {
@@ -1242,7 +1305,10 @@ export function createLessonHtmlExport(
   const exportableWidgets = getLessonExportableWidgets(document)
     .filter((widget) => bundledWidgetKeys.has(widget.registryKey));
   const widgetTray = renderWidgetTray(exportableWidgets);
-  const htmlStyle = HTML_STYLE + (exportableWidgets.length ? WIDGET_STYLE : "");
+  const htmlStyle = HTML_STYLE
+    + EXPORT_THEME_BLOCK_TOKEN_STYLE
+    + EXPORT_BLOCK_PRESENTATION_STYLE
+    + (exportableWidgets.length ? WIDGET_STYLE : "");
   const htmlScript = HTML_SCRIPT + (exportableWidgets.length ? WIDGET_SCRIPT : "");
   const warnings = exportWarnings(document, graph, options.bundledWidgetRegistryKeys);
   const imageOrigins = new Set<string>();
@@ -1276,8 +1342,8 @@ export function createLessonHtmlExport(
   if (exportableWidgets.length) frameOrigins.add("'self'");
   const sources = (origins: Set<string>) => origins.size ? [...origins].sort().join(" ") : "'none'";
   const styleHash = exportableWidgets.length
-    ? "Gbv1xe0mvScGdpDkqtqyVYr+6+a2Ii325PJEOBhF0lc="
-    : "i1sLRdddzCazFZjNWmsAVHJCbxQSXXIXl+yy8Qn/Fbo=";
+    ? "SzTvrn0WjqpZw+Ijuz76Tk1SNm1Vh42i4b5J/kkz79g="
+    : "lT4kp0xTyw0H+ryjQywt4sL1/tvrXfEKa1j8pTftRQ4=";
   const scriptHash = exportableWidgets.length
     ? "XFZmRMASodPhbiAvEC3S4QorcC2BcW9UCczJfjnzDfg="
     : "cOFtM96QcBhgY4IMGJjI/luGIe+dXbN2IwN+05Vto0o=";

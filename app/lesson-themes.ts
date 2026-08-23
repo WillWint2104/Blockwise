@@ -12,6 +12,13 @@ type LessonThemeTokens = {
   calloutSurface: string;
   questionSurface: string;
   focusRing: string;
+  ideaAccent: string;
+  noteAccent: string;
+  warningAccent: string;
+  codeSurface: string;
+  codeText: string;
+  feedbackCorrect: string;
+  feedbackIncorrect: string;
   onAccent: string;
   bodyFont: string;
   headingFont: string;
@@ -53,6 +60,13 @@ export const LESSON_THEME_PRESETS: readonly LessonThemePreset[] = [
       calloutSurface: "#f6f2e8",
       questionSurface: "#f3f8f5",
       focusRing: "#e6b75f",
+      ideaAccent: "#1f6b4f",
+      noteAccent: "#426b82",
+      warningAccent: "#a26016",
+      codeSurface: "#17231d",
+      codeText: "#eef7f2",
+      feedbackCorrect: "#247650",
+      feedbackIncorrect: "#9b4438",
       onAccent: "#ffffff",
       bodyFont: "Inter, ui-sans-serif, system-ui, sans-serif",
       headingFont: "Georgia, 'Times New Roman', serif",
@@ -85,6 +99,13 @@ export const LESSON_THEME_PRESETS: readonly LessonThemePreset[] = [
       calloutSurface: "#edf6f2",
       questionSurface: "#f4f8f6",
       focusRing: "#0b6b50",
+      ideaAccent: "#176B57",
+      noteAccent: "#45697a",
+      warningAccent: "#985b16",
+      codeSurface: "#15231d",
+      codeText: "#f1f7f4",
+      feedbackCorrect: "#17623f",
+      feedbackIncorrect: "#963e32",
       onAccent: "#ffffff",
       bodyFont: "Inter, ui-sans-serif, system-ui, sans-serif",
       headingFont: "Inter, ui-sans-serif, system-ui, sans-serif",
@@ -117,6 +138,13 @@ export const LESSON_THEME_PRESETS: readonly LessonThemePreset[] = [
       calloutSurface: "#f2f5fb",
       questionSurface: "#eef4ff",
       focusRing: "#5d8ff0",
+      ideaAccent: "#265fca",
+      noteAccent: "#6757c2",
+      warningAccent: "#9a5d18",
+      codeSurface: "#111b31",
+      codeText: "#f5f8ff",
+      feedbackCorrect: "#176548",
+      feedbackIncorrect: "#9a3f38",
       onAccent: "#ffffff",
       bodyFont: "Inter, ui-sans-serif, system-ui, sans-serif",
       headingFont: "Inter, ui-sans-serif, system-ui, sans-serif",
@@ -149,6 +177,13 @@ export const LESSON_THEME_PRESETS: readonly LessonThemePreset[] = [
       calloutSurface: "#fff6ce",
       questionSurface: "#f4f4f4",
       focusRing: "#f0bd00",
+      ideaAccent: "#000000",
+      noteAccent: "#005fcc",
+      warningAccent: "#9a5100",
+      codeSurface: "#000000",
+      codeText: "#ffffff",
+      feedbackCorrect: "#075f2f",
+      feedbackIncorrect: "#8b1f18",
       onAccent: "#ffffff",
       bodyFont: "Arial, Helvetica, sans-serif",
       headingFont: "Arial, Helvetica, sans-serif",
@@ -207,6 +242,13 @@ export function getLessonThemeStyle(theme: LessonTheme): LessonThemeStyle {
     "--lesson-callout-surface": preset.tokens.calloutSurface,
     "--lesson-question-surface": preset.tokens.questionSurface,
     "--lesson-focus-ring": preset.tokens.focusRing,
+    "--lesson-idea-accent": preset.tokens.ideaAccent,
+    "--lesson-note-accent": preset.tokens.noteAccent,
+    "--lesson-warning-accent": preset.tokens.warningAccent,
+    "--lesson-code-surface": preset.tokens.codeSurface,
+    "--lesson-code-text": preset.tokens.codeText,
+    "--lesson-feedback-correct": preset.tokens.feedbackCorrect,
+    "--lesson-feedback-incorrect": preset.tokens.feedbackIncorrect,
     "--lesson-on-accent": preset.tokens.onAccent,
     "--lesson-body-font": preset.tokens.bodyFont,
     "--lesson-heading-font": preset.tokens.headingFont,

@@ -13,6 +13,7 @@ import { BlockInteractionEditor } from "./block-interaction-editor";
 import { ImageAttachmentControl } from "./image-attachment-control";
 import { isEmbeddedImageSource } from "./image-source";
 import { applyAssetSource, normalizeOptionalHttpsUrl, type PreparedImageUpload } from "./media-authoring";
+import { getMediaAspectRatioPresentation } from "./block-presentation";
 import { parseAlgebraicExpression, parseNumericResponse } from "./question-engine";
 import {
   QUESTION_TYPE_OPTIONS,
@@ -256,6 +257,10 @@ function MediaAssetSettings({
   if (!asset) {
     return <div className="inspector-note"><span>!</span><div><strong>Asset link missing</strong><small>Add this block again to repair its media reference.</small></div></div>;
   }
+  const mediaRatio = getMediaAspectRatioPresentation(asset.aspectRatio);
+  const ratioValue = mediaRatio.key === "custom"
+    ? asset.aspectRatio
+    : mediaRatio.normalized.replace(/\s*\/\s*/, ":");
 
   return <section className="block-specific-settings" aria-label={`${block.kind} settings`}>
     <div className="block-specific-settings-head">
@@ -272,6 +277,21 @@ function MediaAssetSettings({
       onAttach={onAttachImage}
       onRemove={onRemoveImage}
     />}
+    <label className="block-setting-field">
+      <span>Frame ratio</span>
+      <select
+        value={ratioValue}
+        onChange={(event) => onUpdateAsset({ ...asset, aspectRatio: event.target.value }, "aspect-ratio")}
+      >
+        {mediaRatio.key === "custom" && <option value={asset.aspectRatio} disabled>Custom · {asset.aspectRatio}</option>}
+        <option value="16:9">Widescreen · 16:9</option>
+        <option value="4:3">Diagram · 4:3</option>
+        <option value="3:2">Editorial · 3:2</option>
+        <option value="1:1">Square · 1:1</option>
+        <option value="9:16">Portrait · 9:16</option>
+      </select>
+      <small>The frame is structural; each theme supplies its own surface, radius and border treatment.</small>
+    </label>
     <DraftHttpsField
       key={`${asset.id}:${isEmbeddedImageSource(asset.url) ? "embedded" : asset.url ?? "placeholder"}`}
       label="Source URL"
@@ -339,9 +359,19 @@ function CodeSettings({
   onUpdate: (block: LessonBlock, historyGroup?: string) => void;
 }) {
   return <section className="block-specific-settings code-settings" aria-label="Code settings">
-    <div className="block-specific-settings-head"><span><strong>Display-only code</strong><small>Source is escaped and never executed.</small></span></div>
+    <div className="block-specific-settings-head"><span><strong>{block.variant === "formula" ? "Mathematical formula" : "Display-only code"}</strong><small>{block.variant === "formula" ? "Present notation as a readable equation rather than a software console." : "Source is escaped and never executed."}</small></span></div>
     <label className="block-setting-field">
-      <span>Language label</span>
+      <span>Presentation</span>
+      <select
+        value={block.variant === "formula" ? "formula" : "display"}
+        onChange={(event) => onUpdate({ ...block, variant: event.target.value }, "presentation")}
+      >
+        <option value="formula">Formula</option>
+        <option value="display">Code sample</option>
+      </select>
+    </label>
+    <label className="block-setting-field">
+      <span>{block.variant === "formula" ? "Notation label" : "Language label"}</span>
       <input value={block.language} onChange={(event) => onUpdate({ ...block, language: event.target.value, runnable: false }, "language")} />
     </label>
     <label className="block-setting-field">
@@ -495,6 +525,14 @@ export function BlockInspector({
       {block.kind === "button" ? <ButtonSettings block={block} availableBlocks={availableBlocks} onUpdate={onUpdate} /> : <>
         <label>Heading<input value={block.title} onChange={(event) => updateCommonField("title", event.target.value)} /></label>
         <label>{block.kind === "question" ? "Question" : "Content"}<textarea rows={6} value={block.body} onChange={(event) => updateCommonField("body", event.target.value)} /></label>
+        {block.kind === "callout" && <label>
+          Tone
+          <select value={block.tone} onChange={(event) => onUpdate({ ...block, tone: event.target.value as typeof block.tone }, "tone")}>
+            <option value="idea">Idea</option>
+            <option value="note">Note</option>
+            <option value="warning">Important</option>
+          </select>
+        </label>}
         {block.kind === "text" && <p className={`text-reading-guidance${textWordCount > 300 ? " is-long" : ""}`}>
           <strong>{textWordCount} words</strong>
           <span>{textWordCount > 300 ? "This is a long reading block. Consider splitting it into another text block." : "A concise block is easier to scan and reuse."}</span>

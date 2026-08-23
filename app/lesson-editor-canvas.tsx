@@ -10,6 +10,11 @@ import {
 } from "react";
 import { BlockMedia } from "./block-media";
 import { BlockInteractionControls } from "./block-interaction-controls";
+import {
+  getCalloutPresentation,
+  getQuestionTypeLabel,
+  normalizeBlockVariant,
+} from "./block-presentation";
 import { createBlockId } from "./block-registry";
 import {
   ButtonBlockView,
@@ -499,6 +504,16 @@ export function LessonCanvas(props: CanvasProps) {
     const buttonTargetId = block.kind === "button" ? buttonInteraction?.targetId?.trim() || block.id : undefined;
     const persistedIndex = section.blockIds.indexOf(block.id);
     const authoredBlockLabel = blockLabel(block);
+    const blockVariant = normalizeBlockVariant(block.variant);
+    const calloutPresentation = block.kind === "callout" ? getCalloutPresentation(block.tone) : undefined;
+    const contextLabel = calloutPresentation?.label
+      ?? (block.kind === "question" ? `Knowledge check · ${getQuestionTypeLabel(block.questionType)}`
+        : block.kind === "image" ? "Visual"
+          : block.kind === "video" ? "Video"
+            : block.kind === "iframe" ? "Interactive activity"
+              : block.kind === "code" && blockVariant === "formula" ? "Equation"
+                : undefined);
+    const isMediaBlock = block.kind === "image" || block.kind === "video" || block.kind === "iframe";
     const beforeBoundary: BlockInsertionBoundary = {
       sectionId: section.id,
       beforeBlockId: block.id,
@@ -526,8 +541,14 @@ export function LessonCanvas(props: CanvasProps) {
         id={block.id}
         tabIndex={mode === "build" ? 0 : -1}
         className={"content-block " + block.kind + (isSelected ? " selected" : "") + (activeFocus === block.id ? " focus-target" : "") + (activeFocus && activeFocus !== block.id ? " focus-muted" : "") + (noteHighlighted ? " note-highlighted" : "")}
+        data-block-kind={block.kind}
+        data-block-variant={blockVariant}
+        data-block-tone={block.kind === "callout" ? block.tone : undefined}
+        data-question-type={block.kind === "question" ? block.questionType : undefined}
         data-authoring-selected={isSelected || undefined}
         data-note-highlighted={noteHighlighted || undefined}
+        role={calloutPresentation ? "note" : undefined}
+        aria-label={calloutPresentation ? `${calloutPresentation.label}: ${block.title}` : undefined}
         onClick={mode === "build" ? (event: MouseEvent<HTMLElement>) => {
           event.stopPropagation();
           onSelectBlock(block.id);
@@ -541,24 +562,23 @@ export function LessonCanvas(props: CanvasProps) {
         aria-hidden={Boolean(activeFocus && activeFocus !== block.id) || undefined}
       >
         {isSelected && <span className="block-tag">{block.kind}</span>}
-        {block.kind === "callout" && <span className="callout-icon">!</span>}
-        {(block.kind === "image" || block.kind === "video" || block.kind === "iframe") && <BlockMedia
-          block={block}
-          asset={asset}
-          mode={mode}
-        />}
+        {calloutPresentation && <span className="callout-icon" aria-hidden="true">{calloutPresentation.mark}</span>}
         {block.kind === "button" ? <ButtonBlockView
           block={block}
           mode={mode}
           focusActive={buttonInteraction?.action === "focus" && activeFocus === buttonTargetId}
           expanded={buttonInteraction?.action === "toggle-note" && Boolean(buttonTargetId && highlightedTargets.has(buttonTargetId))}
           onActivate={(interaction, trigger) => activateInteraction(block, interaction, trigger)}
-        /> : <div className="block-copy">
-          <h3>{block.title}</h3>
+        /> : <div className={"block-copy" + (isMediaBlock ? " media-block-copy" : "")}>
+          {contextLabel && <span className="block-context-label" aria-hidden="true">{contextLabel}</span>}
+          <h3 id={`${block.id}-heading`}>{block.title}</h3>
           <p>{block.body}</p>
-          {block.kind === "code" && <div className="code-sample"><span>{block.language} {"·"} display only</span><pre><code>{block.source}</code></pre></div>}
+          {block.kind === "code" && blockVariant === "formula"
+            ? <figure className="formula-display"><figcaption aria-hidden="true">Formula</figcaption><div tabIndex={0} aria-labelledby={`${block.id}-heading`}>{block.source}</div></figure>
+            : block.kind === "code" && <div className="code-sample"><span>{block.language} {"·"} display only</span><pre><code>{block.source}</code></pre></div>}
           {block.kind === "question" && <QuestionResponse block={block} mode={mode} />}
         </div>}
+        {isMediaBlock && <BlockMedia block={block} asset={asset} mode={mode} />}
         {mode === "preview" && block.kind !== "button" && <BlockInteractionControls
           block={block}
           availableBlockIds={availableBlockIds}
@@ -582,6 +602,7 @@ export function LessonCanvas(props: CanvasProps) {
     const chunks = chunkBlocks(orderedBlocks, section.presentation.mode, section.presentation.itemsPerPage);
     const requestedPage = sectionPages[section.id] ?? 0;
     const activePage = Math.max(0, Math.min(requestedPage, chunks.length - 1));
+    const activePageFirstBlock = chunks[activePage]?.[0]?.block;
     const selected = mode === "build" && selectedSectionId === section.id;
     const { headingId, sectionDomId } = getLessonSectionDomIds(section.id);
     const kicker = section.type === "practice" ? "Guided practice" : section.type === "recap" ? "Bring it together" : "Guided lesson";
@@ -603,6 +624,9 @@ export function LessonCanvas(props: CanvasProps) {
       className={`lesson-teaching-section lesson-${section.type}-section content-layout-${section.presentation.layout}${selected ? " selected" : ""}`}
       data-section-id={section.id}
       data-section-type={section.type}
+      data-paging-mode={section.presentation.mode}
+      data-content-layout={section.presentation.layout}
+      data-page-count={chunks.length}
       data-section-selected={mode === "build" ? (selected ? "true" : "false") : undefined}
       aria-labelledby={headingId}
       onClick={mode === "build" ? (event) => {
@@ -617,16 +641,23 @@ export function LessonCanvas(props: CanvasProps) {
         <p>{supportingCopy}</p>
       </header>
       {mode === "preview" && activeFocus && <div className="lesson-focus-banner"><span>Reading focus is active</span><button type="button" onClick={() => { setFocused(null); setInteractionStatus("Reading focus cleared."); }}>Exit focus</button></div>}
-      <div className="lesson-block-flow" aria-live={mode === "preview" && section.presentation.mode !== "scroll" ? "polite" : undefined}>
-        {orderedBlocks.length === 0 && mode === "build" && <button className="inline-block-insert" onClick={() => onOpenBlockLibrary({ sectionId: section.id })} aria-label={`Add the first block to ${section.title}`}><i /><span>+</span><i /></button>}
+      {mode === "preview" && section.presentation.mode !== "scroll" && <p className="sr-only" role="status" aria-live="polite" aria-atomic="true">Page {activePage + 1} of {chunks.length}: {activePageFirstBlock ? blockLabel(activePageFirstBlock) : section.title}</p>}
+      <div className="lesson-block-flow">
         {chunks.map((chunk, chunkIndex) => <section
-          className="lesson-content-chunk"
+          className="lesson-content-chunk lesson-learner-page"
           data-chunk-index={chunkIndex}
+          data-page-index={chunkIndex}
+          data-page-count={chunks.length}
+          role="group"
+          aria-label={`${section.title} page ${chunkIndex + 1} of ${chunks.length}`}
           hidden={mode === "preview" && section.presentation.mode !== "scroll" && chunkIndex !== activePage}
           key={chunkIndex}
         >
           {mode === "build" && section.presentation.mode !== "scroll" && <div className="section-chunk-boundary" aria-label={"Learner page " + (chunkIndex + 1)}><span>Page {chunkIndex + 1}</span><i /></div>}
-          <div className="lesson-content-chunk-blocks">{chunk.map((item) => renderBlock(item, section))}</div>
+          <div className="lesson-content-chunk-blocks">
+            {chunk.length === 0 && mode === "build" && <button className="inline-block-insert" onClick={() => onOpenBlockLibrary({ sectionId: section.id })} aria-label={`Add the first block to ${section.title}`}><i /><span>+</span><i /></button>}
+            {chunk.map((item) => renderBlock(item, section))}
+          </div>
         </section>)}
       </div>
       {mode === "preview" && section.presentation.mode !== "scroll" && chunks.length > 1 && <nav className="section-pager content-section-pager" aria-label={`${section.title} pages`}>

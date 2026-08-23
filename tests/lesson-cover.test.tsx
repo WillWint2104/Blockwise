@@ -619,6 +619,9 @@ test("content pacing follows canonical section order and preserves hidden questi
   const authoredOrder = contentSection.blockIds.map((blockId) => buildHtml.indexOf(`id="${blockId}"`));
   assert.deepEqual(authoredOrder, [...authoredOrder].sort((left, right) => left - right));
   assert.match(buildHtml, /content-layout-cards/);
+  assert.match(buildHtml, /data-paging-mode="chunked"/);
+  assert.match(buildHtml, /data-content-layout="cards"/);
+  assert.equal((buildContentMarkup.match(/class="lesson-content-chunk lesson-learner-page"/g) ?? []).length, 3);
   assert.match(buildHtml, />Section settings<\/button>/);
   assert.match(buildHtml, /data-section-id="section-content"[^>]*data-section-selected="true"/);
   const contentOpeningTag = buildHtml.match(/<section\b[^>]*class="lesson-teaching-section[^>]*>/)?.[0];
@@ -627,18 +630,38 @@ test("content pacing follows canonical section order and preserves hidden questi
 
   const previewHtml = renderLessonCanvas(document, "preview");
   for (const block of blocks) assert.match(previewHtml, new RegExp(block.title));
-  const previewChunks = previewHtml.match(/<section class="lesson-content-chunk"[^>]*>[\s\S]*?<\/section>/g) ?? [];
+  const previewChunks = previewHtml.match(/<section class="lesson-content-chunk lesson-learner-page"[^>]*>[\s\S]*?<\/section>/g) ?? [];
   assert.equal(previewChunks.length, 3);
+  assert.match(previewChunks[0], /data-page-index="0"[^>]*data-page-count="3"[^>]*role="group"[^>]*aria-label="Teaching content page 1 of 3"/);
+  assert.match(previewChunks[1], /aria-label="Teaching content page 2 of 3"/);
+  assert.match(previewChunks[2], /aria-label="Teaching content page 3 of 3"/);
   assert.doesNotMatch(previewChunks[0], /hidden=/);
   assert.match(previewChunks[1], /hidden=""/);
   assert.match(previewChunks[1], /runtime-block-5/);
   assert.match(previewChunks[1], /question-form|question-response/);
   assert.match(previewChunks[2], /hidden=""/);
   assert.match(previewHtml, /Page 1 of 3/);
+  assert.match(previewHtml, /role="status" aria-live="polite" aria-atomic="true">Page 1 of 3: Runtime block 3/);
+  assert.doesNotMatch(previewHtml, /class="lesson-block-flow"[^>]*aria-live=/);
   assert.doesNotMatch(previewHtml, />Section settings<\/button>|data-section-selected=/);
 
   assert.equal(getContentPageForBlock(orderedBlocks, "runtime-block-5", contentSection.presentation), 1);
   assert.equal(getContentPageForBlock(orderedBlocks, "missing", contentSection.presentation), null);
+});
+
+test("learner blocks expose theme-neutral presentation and accessible context hooks", () => {
+  const document = structuredClone(starterLessonDocument);
+  const callout = document.blocks.find((block) => block.kind === "callout");
+  const formula = document.blocks.find((block) => block.kind === "code" && block.variant === "formula");
+  assert.ok(callout?.kind === "callout");
+  assert.ok(formula?.kind === "code");
+
+  const html = renderLessonCanvas(document, "preview");
+  assert.match(html, new RegExp(`id="${callout.id}"[^>]*data-block-variant="${callout.variant}"[^>]*data-block-tone="${callout.tone}"[^>]*role="note"[^>]*aria-label="Idea: ${callout.title}"`));
+  assert.match(html, /class="block-context-label" aria-hidden="true">Idea<\/span>/);
+  assert.match(html, new RegExp(`id="${formula.id}"[^>]*data-block-variant="formula"`));
+  assert.match(html, new RegExp(`class="formula-display"><figcaption aria-hidden="true">Formula</figcaption><div tabindex="0" aria-labelledby="${formula.id}-heading">`));
+  assert.doesNotMatch(html, /role="math"/);
 });
 
 test("the canvas renders every persisted section role in its authored order", () => {
