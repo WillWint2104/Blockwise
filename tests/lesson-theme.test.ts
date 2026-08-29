@@ -24,7 +24,8 @@ test("registers corporate green as the starter lesson theme", () => {
   const business = getLessonThemePreset("business");
   assert.equal(business.theme.name, "Blockwise business studies");
   assert.equal(business.label, "Business studies");
-  assert.equal(business.theme.accent, "#0B6B61");
+  assert.equal(business.theme.accent, "#00705F");
+  assert.equal(business.tokens.focusRing, "#A5701B");
   assert.equal(getLessonThemePresetId(business.theme), "business");
 });
 

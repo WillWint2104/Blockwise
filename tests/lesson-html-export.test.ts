@@ -103,10 +103,14 @@ test("creates deterministic standalone HTML for every current lesson surface", (
   assert.match(first.html, /Read transcript/);
   assert.match(first.html, /data-question-type="numeric"/);
   assert.match(first.html, /class="block-interaction-row" role="group"/);
-  assert.match(first.html, /body\.theme-business\{--accent:#0B6B61;[^}]*--focus:#B08232/);
+  assert.match(first.html, /body\.theme-business\{--accent:#00705F;[^}]*--surface:#FFFDF8;[^}]*--focus:#A5701B/);
   assert.match(first.html, /\.theme-business \.lesson-hero-pattern\{[^}]*mask-image:linear-gradient/);
-  assert.match(first.html, /\.theme-business \.lesson-content-flow \.block-heading\{font-weight:680\}/);
-  assert.match(first.html, /\.theme-business \.lesson-learner-page\{border-radius:8px\}/);
+  assert.match(first.html, /\.theme-business \.lesson-outcomes-section\{border-top:4px solid var\(--focus\);background:var\(--outcomes-bg\)\}/);
+  assert.match(first.html, /\.theme-business \.lesson-content-flow \.block-heading\{font-weight:620\}/);
+  assert.match(first.html, /\.theme-business \.lesson-learner-page\{border-top:3px solid var\(--accent\);border-radius:4px\}/);
+  assert.match(first.html, /\.theme-business \.lesson-content-flow \.lesson-block\.question\{[^}]*box-shadow:inset 0 3px 0 var\(--focus\)\}/);
+  assert.match(first.html, /\.theme-business \.lesson-content-flow \.lesson-block\.is-focused\{[^}]*border-color:var\(--focus\);background:var\(--surface\)/);
+  assert.match(first.html, /\.theme-business \.content-intro\{background:#fff!important;color:#000\}/);
   assert.match(first.html, /data-lesson-action="focus"[^>]+data-action-target="bw-block-1"[^>]+aria-pressed="false"/);
   assert.match(first.html, /reading-progress-bar/);
   assert.ok(first.html.indexOf("See rise and run") < first.html.indexOf('src="https://cdn.example.com/gradient.png"'), "media copy precedes the visual stage");
